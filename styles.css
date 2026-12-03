@@ -276,3 +276,13 @@ dialog p.subtle { font-size: .875rem; }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; }
 }
+
+/* 来源默认收起，正文只保留解析与概念。 */
+.analysis-notice { padding: 12px 14px; border-left: 3px solid #b9852f; background: #fbf7ef; color: #735421; font-size: .875rem; line-height: 1.7; }
+.source-entry { margin-block: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+.source-entry strong, .source-entry a { font-size: .8rem; font-weight: 500; }
+.source-entry a { color: var(--accent, #284f6d); text-decoration: underline; text-underline-offset: 3px; }
+.source-entry blockquote { margin: 8px 0; padding: 8px 12px; background: #f5f6f7; border-left: 2px solid #d8dde2; white-space: pre-wrap; max-height: 260px; overflow-y: auto; }
+.source-entry .source-location { font-size: .7rem; color: var(--muted); }
+.option-analysis .course-reference { margin-top: 7px; }
+.concept-entry .course-reference { margin-top: 5px; font-size: .75rem; }

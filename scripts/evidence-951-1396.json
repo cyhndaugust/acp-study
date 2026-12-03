@@ -1,0 +1,198 @@
+{
+  "r951:pytorch-training": {
+    "kind": "supplement",
+    "title": "PyTorch：训练循环、梯度和优化器",
+    "url": "https://docs.pytorch.org/tutorials/beginner/basics/optimization_tutorial.html",
+    "checkedOn": "2026-12-03",
+    "reason": "补充课程未逐行展开的 zero_grad、backward、step 与训练/评估循环职责。"
+  },
+  "r951:python-class": {
+    "kind": "supplement",
+    "title": "Python：类、继承与方法重写",
+    "url": "https://docs.python.org/3/tutorial/classes.html",
+    "checkedOn": "2026-12-03",
+    "reason": "核对 Python 多重继承、公开属性、公共构造与子类方法重写，避免将示例基类误解为自动隐私保护。"
+  },
+  "r951:ffmpeg": {
+    "kind": "supplement",
+    "title": "FFmpeg 官方命令与媒体处理",
+    "url": "https://ffmpeg.org/ffmpeg.html",
+    "checkedOn": "2026-12-03",
+    "reason": "补充转码、流选择、缩放和媒体组合等确定性视频处理边界，不把它当作模型训练工具。"
+  },
+  "r951:moviepy": {
+    "kind": "supplement",
+    "title": "MoviePy 官方文档",
+    "url": "https://zulko.github.io/moviepy/",
+    "checkedOn": "2026-12-03",
+    "reason": "补充视频编辑、音轨与片段合成的能力范围，区分它与视觉理解及生成式视频模型。"
+  },
+  "r951:ragas-faithfulness": {
+    "kind": "supplement",
+    "title": "Ragas：Faithfulness 的断言支持计算",
+    "url": "https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/faithfulness/",
+    "checkedOn": "2026-12-03",
+    "reason": "直接核对忠实性是逐断言检查检索上下文能否支持，纠正题库将其简化为 Embedding 相似度的说法。"
+  },
+  "r951:ragas-relevancy": {
+    "kind": "supplement",
+    "title": "Ragas：Response Relevancy 的反推问题与嵌入比较",
+    "url": "https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/answer_relevance/",
+    "checkedOn": "2026-12-03",
+    "reason": "补充相关性实际比较原问题与从回答生成的问题，避免误记为直接计算回答和问题向量即可。"
+  },
+  "r951:ragas-correctness": {
+    "kind": "supplement",
+    "title": "Ragas：Answer Correctness",
+    "url": "https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/answer_correctness/",
+    "checkedOn": "2026-12-03",
+    "reason": "补充答案正确性对照参考答案的语义与事实组件，并提醒接口和字段随版本变化。"
+  },
+  "r951:llama-reader": {
+    "kind": "supplement",
+    "title": "LlamaIndex：SimpleDirectoryReader 支持格式与扩展",
+    "url": "https://developers.llamaindex.ai/python/framework/module_guides/loading/simpledirectoryreader/",
+    "checkedOn": "2026-12-03",
+    "reason": "核对加载返回 Document 以及图片格式/自定义 reader 的版本能力，不能把默认文本链路局限说成整个框架永远不支持图像。"
+  },
+  "r951:llama-prompts": {
+    "kind": "supplement",
+    "title": "LlamaIndex：Prompt Usage Pattern",
+    "url": "https://developers.llamaindex.ai/python/framework/module_guides/models/prompts/usage_pattern/",
+    "checkedOn": "2026-12-03",
+    "reason": "核对 update_prompts 应配置到实际使用模板的模块，例如 query_engine，而不是以保存字符串或改源码代替。"
+  },
+  "r951:llama-storage": {
+    "kind": "supplement",
+    "title": "LlamaIndex：保存与加载数据",
+    "url": "https://developers.llamaindex.ai/python/framework/module_guides/storing/save_load/",
+    "checkedOn": "2026-12-03",
+    "reason": "核对保存与恢复存储上下文、恢复索引的先后职责。"
+  },
+  "r951:llama-storage-api": {
+    "kind": "supplement",
+    "title": "LlamaIndex：StorageContext API 与实现",
+    "url": "https://developers.llamaindex.ai/python/framework-api-reference/storage/storage_context/",
+    "checkedOn": "2026-12-03",
+    "reason": "核对 from_defaults 在提供持久化目录时的加载分支与 persist 真正写盘的区别。"
+  },
+  "r951:cosyvoice": {
+    "kind": "supplement",
+    "title": "CosyVoice 官方项目",
+    "url": "https://github.com/QwenAudio/CosyVoice",
+    "checkedOn": "2026-12-03",
+    "reason": "补充 CosyVoice 的语音生成、流式能力、团队和版本说明，不把它当作 ASR 或视频编辑工具。"
+  },
+  "r951:cosyvoice2": {
+    "kind": "supplement",
+    "title": "CosyVoice 2 原论文",
+    "url": "https://arxiv.org/abs/2412.10117",
+    "checkedOn": "2026-12-03",
+    "reason": "补充语音生成系统中语言模型和流式合成机制，明确具体架构与版本关联。"
+  },
+  "r951:pai-eas": {
+    "kind": "supplement",
+    "title": "阿里云 PAI：将模型部署为在线服务",
+    "url": "https://help.aliyun.com/zh/pai/model-deployment",
+    "checkedOn": "2026-12-03",
+    "reason": "核对 EAS 对自定义模型和在线推理服务的支持，而不泛化为只支持自研模型。"
+  },
+  "r951:pai-grpc": {
+    "kind": "supplement",
+    "title": "阿里云 PAI-EAS：gRPC 调用",
+    "url": "https://help.aliyun.com/zh/pai/grpc-invocation-of-the-pai-eas-inference-service",
+    "checkedOn": "2026-12-03",
+    "reason": "补充题干的服务协议能力，具体调用方式依部署配置。"
+  },
+  "r951:json": {
+    "kind": "supplement",
+    "title": "Python：JSON 编解码 API",
+    "url": "https://docs.python.org/3/library/json.html",
+    "checkedOn": "2026-12-03",
+    "reason": "核对 dumps 返回字符串、loads 解析字符串、load 读取文件对象，以及 Unicode 转义不改变文本信息。"
+  },
+  "r951:regex": {
+    "kind": "supplement",
+    "title": "Python：正则表达式",
+    "url": "https://docs.python.org/3/library/re.html",
+    "checkedOn": "2026-12-03",
+    "reason": "核对 re.search、re.sub 与 Unicode 非单词字符的实际含义，区分字面模式匹配和语义检测。"
+  },
+  "r951:strings": {
+    "kind": "supplement",
+    "title": "Python：字符串与映射等内置类型",
+    "url": "https://docs.python.org/3/library/stdtypes.html",
+    "checkedOn": "2026-12-03",
+    "reason": "核对 split、子串成员检查及字典映射等基础代码行为。"
+  },
+  "r951:nltk": {
+    "kind": "supplement",
+    "title": "NLTK：tokenize",
+    "url": "https://www.nltk.org/api/nltk.tokenize.html",
+    "checkedOn": "2026-12-03",
+    "reason": "补充 word_tokenize 的分词职责及其与敏感词词表匹配的边界。"
+  },
+  "r951:label": {
+    "kind": "supplement",
+    "title": "scikit-learn：LabelEncoder",
+    "url": "https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.LabelEncoder.html",
+    "checkedOn": "2026-12-03",
+    "reason": "补充目标类别到整数编号的标签编码，区别于输入文本嵌入与特征缩放。"
+  },
+  "r951:dateparser": {
+    "kind": "supplement",
+    "title": "DateParser：自然语言日期解析",
+    "url": "https://dateparser.readthedocs.io/en/latest/",
+    "checkedOn": "2026-12-03",
+    "reason": "补充相对日期解析依赖参考时间与时区，歧义时间应澄清而不是任意猜值。"
+  },
+  "r951:longformer": {
+    "kind": "supplement",
+    "title": "Longformer 原论文",
+    "url": "https://arxiv.org/abs/2004.05150",
+    "checkedOn": "2026-12-03",
+    "reason": "当前课程主要讲上下文与检索；补充模型内部局部窗口注意力降低长序列开销的机制，区分句子窗口检索。"
+  },
+  "r951:copyright": {
+    "kind": "supplement",
+    "title": "WIPO：版权保护对象",
+    "url": "https://www.wipo.int/en/web/copyright/protection",
+    "checkedOn": "2026-12-03",
+    "reason": "补充表达与思想的区别；相似性检测、原创提示、多源综合均不自动替代资料授权与侵权审查。"
+  },
+  "r951:labels": {
+    "kind": "supplement",
+    "title": "网信办：人工智能生成合成内容标识办法",
+    "url": "https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm",
+    "checkedOn": "2026-12-03",
+    "reason": "补充当前生成合成内容标识规则；应按适用服务和传播方式履行要求，不能只依早期课程概括。"
+  },
+  "r951:assistant-example": {
+    "kind": "supplement",
+    "title": "阿里云：Assistant API 历史调用示例（已弃用页）",
+    "url": "https://help.aliyun.com/en/model-studio/call-example",
+    "checkedOn": "2026-12-03",
+    "reason": "按题库历史示例核对 tools 描述列表、quark_search 与 required_action 后执行工具的流程，不能混作当前所有新 API 的推荐写法。"
+  },
+  "r951:bloom": {
+    "kind": "supplement",
+    "title": "Cornell：Bloom’s Taxonomy",
+    "url": "https://teaching.cornell.edu/resource/blooms-taxonomy",
+    "checkedOn": "2026-12-03",
+    "reason": "补充认知目标分类作为出题维度；认知层次并不等于所有学生的统计难度。"
+  },
+  "r951:datasets-dict": {
+    "kind": "supplement",
+    "title": "Hugging Face Datasets：Dataset.from_dict",
+    "url": "https://huggingface.co/docs/datasets/package_reference/main_classes",
+    "checkedOn": "2026-12-03",
+    "reason": "核对字典中每列为列表、列长度一致的批次结构，额外 ground_truth 列不会自动使数据无效。"
+  },
+  "r951:docx-layout": {
+    "kind": "supplement",
+    "title": "python-docx：文本对象与渲染分页标记",
+    "url": "https://python-docx.readthedocs.io/en/latest/api/text.html",
+    "checkedOn": "2026-12-03",
+    "reason": "补充 Word 真实分页由排版产生，不能把段落读取或标点替换等同于稳定页码；现有渲染分页标记也有局限。"
+  }
+}

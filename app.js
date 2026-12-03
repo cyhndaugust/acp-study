@@ -245,14 +245,22 @@ function resultSummary(q, record, selected) {
   return `<div class="result-title ${!record ? 'unscored' : record.correct ? 'correct' : 'wrong'}" id="answer-result" tabindex="-1"><div><h3>${!record ? '缺图题 · 本题不计分' : record.correct ? '✓ 回答正确' : '× 回答错误'}</h3><p>${record ? `你的答案 <strong>${selected.join('、')}</strong><span class="result-separator">/</span>` : ''}题库答案 <strong>${q.answer.join('、')}</strong></p></div><span>${record ? '重新开始后可再次作答' : '仅供参考'}</span></div>`;
 }
 
+function sourceDetails(ids, label = '查看来源') {
+  const items = [...new Set(ids || [])].map(id => teachingData.references[id]).filter(Boolean);
+  if (!items.length) return '';
+  return `<details class="course-reference"><summary>${esc(label)}</summary>${items.map(ref => ref.kind === 'course'
+    ? `<div class="source-entry"><strong>项目课程 · ${esc(ref.title.replace(/^[\d_]+/, '').replace(/_/g, ' '))}</strong><p class="source-location">${esc(ref.file)} · ${ref.format === 'pdf' ? `第 ${ref.page} 页` : `单元格 ${ref.cell + 1}`}</p><blockquote>${esc(ref.quote)}</blockquote></div>`
+    : `<div class="source-entry"><a href="${esc(ref.url)}" target="_blank" rel="noopener noreferrer">补充 · ${esc(ref.title)} ↗</a><p>${esc(ref.reason)}</p><p class="source-location">核查日期：${esc(ref.checkedOn)}</p></div>`).join('')}</details>`;
+}
+
 function explanation(q, record) {
   const content = teachingData.questions[q.id];
-  const reference = teachingData.references[content.reference];
   return `<section class="explanation" id="explanation">
-    <section class="answer-analysis"><h3><span class="section-index">01</span>解析</h3><p class="analysis-summary">${esc(content.summary)}</p>
-    ${content.optionNotes.length ? `<ul class="option-analysis">${content.optionNotes.map(note => `<li><span class="analysis-key ${note.chosen ? 'chosen' : ''}">${esc(note.key)} · ${note.chosen ? '应选' : '不选'}</span><p>${esc(note.text)}</p></li>`).join('')}</ul>` : ''}
-    <details class="course-reference"><summary>课程依据</summary><p>${esc(reference.title.replace(/^[\d_]+/, '').replace(/_/g, ' '))}</p></details></section>
-    <section class="concept-intro"><h3><span class="section-index">02</span>概念简介 <span class="concept-count">${content.conceptIds.length} 个概念</span></h3><dl>${content.conceptIds.map(id => { const concept = teachingData.glossary[id]; return `<div class="concept-entry"><dt>${esc(concept.term)}</dt><dd>${esc(concept.definition)}</dd></div>`; }).join('')}</dl></section>
+    <section class="answer-analysis"><h3><span class="section-index">01</span>解析</h3>
+    ${content.notice ? `<p class="analysis-notice">${esc(content.notice)}</p>` : ''}<p class="analysis-summary">${esc(content.summary)}</p>
+    <ul class="option-analysis">${content.optionNotes.map(note => `<li><span class="analysis-key ${note.chosen ? 'chosen' : ''}">${esc(note.key)} · 题库${note.chosen ? '应选' : '不选'}</span><div><p>${esc(note.text)}</p></div></li>`).join('')}</ul>
+    ${sourceDetails(content.evidence, '原理来源')}</section>
+    <section class="concept-intro"><h3><span class="section-index">02</span>概念简介 <span class="concept-count">${content.conceptIds.length} 个概念</span></h3><dl>${content.conceptIds.map(id => { const concept = teachingData.glossary[id]; return `<div class="concept-entry"><dt>${esc(concept.term)}</dt><dd>${esc(concept.definition)}${sourceDetails(concept.evidence, concept.sourceKind === 'course' ? '项目课程' : concept.sourceKind === 'mixed' ? '课程与补充' : '补充来源')}</dd></div>`; }).join('')}</dl></section>
     <div class="reading-actions">${view === 'review' && record?.correct && state.wrong[q.id] ? btn('已掌握，移出错题集', 'toggle-wrong', q.id) : ''}${btn('下一题', 'step', 1, 'primary', (view === 'review' ? wrongQuestions().findIndex(x => x.id === q.id) >= wrongQuestions().length - 1 : state.position >= bank.length - 1) ? 'disabled' : '')}</div></section>`;
 }
 
@@ -493,6 +501,7 @@ try {
   if (!bankResponse.ok || !teachingResponse.ok) throw new Error('题库或新解析文件无法读取');
   bank = (await bankResponse.json()).sort((a, b) => a.number - b.number);
   teachingData = await teachingResponse.json();
+  if (teachingData.version !== 3) throw new Error('解析数据版本不匹配，请重新生成解析和离线页');
   // TEACHING_DATA_END
   if (bank.some(q => !teachingData.questions[q.id])) throw new Error('新解析尚未覆盖全部题目');
   load(); loadNotes(); render({ revealCurrent: true }); initialPrompt();

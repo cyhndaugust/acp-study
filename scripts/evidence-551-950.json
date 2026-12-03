@@ -1,0 +1,263 @@
+{
+  "review551:compare-embeddings": {
+    "kind": "course",
+    "title": "2_5_优化RAG应用提升问答准确度",
+    "file": "大模型ACP认证教程/C2_构造问答系统/2_5_优化RAG应用提升问答准确度.ipynb",
+    "cell": 63,
+    "quote": "def compare_embeddings(query, chunks, embedding_models):\n    \"\"\"比较不同嵌入模型的文本相似度\n\n    Args:\n        query: 查询文本\n        chunks: 待比较的文本片段列表\n        embedding_models: 嵌入模型字典,格式为 {模型名称: 模型实例}\n    \"\"\"\n    # 打印输入文本\n    print(f\"查询: {query}\")\n    for i, chunk in enumerate(chunks, 1):\n        print(f\"文本 {i}: {chunk}\")\n\n    # 计算并显示每个模型的相似度结果\n    for model_name, model in embedding_models.items():\n        print(f\"\\n{'='*20} {model_name} {'='*20}\")\n        query_embedding = (model.get_query_embedding(query) if hasattr(model, 'get_query_embedding')\n                         else model.get_text_embedding(query))\n\n        for i, chunk in enumerate(chunks, 1):\n            chunk_embedding = model.get_text_embedding(chunk)\n            similarity = cosine_similarity(query_embedding, chunk_embedding)\n            print(f\"查询与文本 {i} 的相似度: {similarity:.4f}\")\n\n# 准备测",
+    "anchor": "def compare_embeddings(query, chunks, embedding_models):",
+    "sourceSha256": "6efea653351f48f2e4db260bbe16bbd706a7b73e3c9605be3ab1fae1d0f5e2fd"
+  },
+  "review551:compare-models": {
+    "kind": "course",
+    "title": "2_5_优化RAG应用提升问答准确度",
+    "file": "大模型ACP认证教程/C2_构造问答系统/2_5_优化RAG应用提升问答准确度.ipynb",
+    "cell": 65,
+    "quote": "def compare_embedding_models(documents, question, ground_truth, sentence_splitter):\n    \"\"\"比较不同嵌入模型在RAG中的表现\n\n    Args:\n        documents: 文档列表\n        question: 查询问题\n        ground_truth: 标准答案\n        sentence_splitter: 文本分割器\n    \"\"\"\n    # 文档分割\n    print(\"📑 正在处理文档...\")\n    nodes = sentence_splitter.get_nodes_from_documents(documents)\n\n    # 定义要测试的嵌入模型配置\n    embedding_models = {\n        \"text-embedding-v2\": DashScopeEmbedding(\n            model_name=DashScopeTextEmbeddingModels.TEXT_EMBEDDING_V2\n        ),\n        \"text-embedding-v3\": DashScopeEmbedding(\n            model_name=DashScopeTextEmbeddingModels.TEXT_EMBEDDING_V3,\n            embed_batch_size=6,\n            embed_input_length=8192\n        )\n    }\n\n    # 测试每个模型\n    for model_name, embed_model in embedding_models.items():\n        print(f\"\\n{'='*50}\")\n        print(f\"🔍 正在测试 {model_n",
+    "anchor": "def compare_embedding_models(documents, question, ground_truth, sentence_splitter):",
+    "sourceSha256": "da8c98eafcdd69dd3ca4459a0df1db2f621270f4e74c539f024fb5709786f73f"
+  },
+  "review551:cosine-signature": {
+    "kind": "course",
+    "title": "2_5_优化RAG应用提升问答准确度",
+    "file": "大模型ACP认证教程/C2_构造问答系统/2_5_优化RAG应用提升问答准确度.ipynb",
+    "cell": 61,
+    "quote": "import numpy as np\n\ndef cosine_similarity(a, b):\n    \"\"\"余弦相似度\"\"\"\n    return np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b))\n\n# 示例向量\na = np.array([0.2, 0.8])\nb = np.array([0.3, 0.7])\nc = np.array([0.8, 0.2])\n\nprint(f\"A 与 B 的余弦相似度: {cosine_similarity(a, b)}\")\nprint(f\"B 与 C 的余弦相似度: {cosine_similarity(b, c)}\")",
+    "anchor": "def cosine_similarity(a, b):",
+    "sourceSha256": "2c866d01c0ea9a5d47233b4aa6b89de0f93b441dd0da568b393991f2c6650134"
+  },
+  "review551:tags-call": {
+    "kind": "course",
+    "title": "2_5_优化RAG应用提升问答准确度",
+    "file": "大模型ACP认证教程/C2_构造问答系统/2_5_优化RAG应用提升问答准确度.ipynb",
+    "cell": 93,
+    "quote": "e\": \"教研部\"}]\n2. 如果某类标签未识别到，则不输出该类\n---\n待分析文本如下：\n\"\"\"\ndef extract_tags(text):\n    completion = client.chat.completions.create(\n        model=\"qwen-turbo\",\n        messages=[\n            {'role': 'system', 'content': system_message},\n            {'role': 'user', 'content': text}\n        ],\n        response_format={\"type\": \"json_object\"}\n    )\n    return completion.choices[0].message.content",
+    "anchor": "def extract_tags(text):",
+    "sourceSha256": "c1d52612bbcbaee02976ef4313987e203b5f1851cce311678aa36ab4e731c8b3"
+  },
+  "review551:llm-adapter": {
+    "kind": "course",
+    "title": "2_5_优化RAG应用提升问答准确度",
+    "file": "大模型ACP认证教程/C2_构造问答系统/2_5_优化RAG应用提升问答准确度.ipynb",
+    "cell": 8,
+    "quote": ",\n    api_key=os.getenv(\"DASHSCOPE_API_KEY\"),\n    is_chat_model=True\n)",
+    "anchor": "is_chat_model=True",
+    "sourceSha256": "3631d9ebaf7ef8cad7170c36c1271e265779a7b8421a037cf85a4a53fb72de94"
+  },
+  "review551:generation-stable": {
+    "kind": "course",
+    "title": "2_5_优化RAG应用提升问答准确度",
+    "file": "大模型ACP认证教程/C2_构造问答系统/2_5_优化RAG应用提升问答准确度.ipynb",
+    "cell": 109,
+    "quote": "\"DASHSCOPE_API_KEY\"),\n    is_chat_model=True,\n    temperature=0.1,      # 降低temperature使输出更确定性\n    max_tokens=512,       # 控制输出长度，但是若max_tokens过小，可能会导致输出截断\n    presence_penalty=0.0, # 默认presence_penalty\n    seed=42              # 固定seed使输出可重现\n)",
+    "anchor": "temperature=0.1",
+    "sourceSha256": "b46d7bae09127b485287135b81049f552fa8de4c88627922f654c75b50f7505e"
+  },
+  "review551:generation-creative": {
+    "kind": "course",
+    "title": "2_5_优化RAG应用提升问答准确度",
+    "file": "大模型ACP认证教程/C2_构造问答系统/2_5_优化RAG应用提升问答准确度.ipynb",
+    "cell": 110,
+    "quote": "e使输出更有创造性\n    max_tokens=1024,      # 允许更长的输出\n    presence_penalty=0.6  # 提高presence_penalty减少重复\n)",
+    "anchor": "presence_penalty=0.6",
+    "sourceSha256": "299c23a183477e9e48447b46818105f804e75ed03d68ff6beee9bb0282b56e06"
+  },
+  "review551:eval-display": {
+    "kind": "course",
+    "title": "2_5_优化RAG应用提升问答准确度",
+    "file": "大模型ACP认证教程/C2_构造问答系统/2_5_优化RAG应用提升问答准确度.ipynb",
+    "cell": 20,
+    "quote": "# 定义评估函数\ndef evaluate_result(question, response, ground_truth):\n    # 获取回答内容\n    if hasattr(response, 'response_txt'):\n        answer = response.response_txt\n    else:\n        answer = str(response)\n    # 获取检索到的上下文\n    context = [source_node.get_content() for source_node in response.source_nodes]\n\n    # 构造评估数据集\n    data_samples = {\n        'question': [question],\n        'answer': [answer],\n        'ground_truth':[ground_truth],\n        'contexts' : [context],\n    }\n    dataset = Dataset.from_dict(data_samples)\n\n    # 使用Ragas进行评估\n    score = evaluate(\n        dataset = dataset,\n        metrics=[answer_correctness, context_recall, context_precision],\n        llm=Tongyi(model_name=\"qwen-plus\"),\n        embeddings=DashScopeEmbeddings(model=\"text-embedding-v3\")\n    )\n    return score.to_pandas()",
+    "anchor": "def evaluate_result(question, response, ground_truth):",
+    "sourceSha256": "9a55c85426163e724f120e2e1f952e8cc946f6c9dced60525b632d9b16f38ffc"
+  },
+  "review551:python-exceptions": {
+    "kind": "supplement",
+    "title": "Python 官方文档：异常处理",
+    "url": "https://docs.python.org/3/tutorial/errors.html",
+    "checkedOn": "2026-12-03",
+    "reason": "补充 try/except/finally 的实际控制流，区分捕获异常与仅收尾。"
+  },
+  "review551:json-validation": {
+    "kind": "supplement",
+    "title": "Pydantic 官方文档：JSON 解析与验证",
+    "url": "https://pydantic.dev/docs/validation/latest/concepts/json/",
+    "checkedOn": "2026-12-03",
+    "reason": "课程结构化输出原则之外，补充真正解析与类型验证，避免用正则假定任意 JSON 合法。"
+  },
+  "review551:knowledge-limits": {
+    "kind": "supplement",
+    "title": "阿里云百炼 Flow Agent：知识库配额与限制",
+    "url": "https://docs.agent.bailian.aliyun.com/zh/flow-agent/knowledge-base/quotas-and-limits",
+    "checkedOn": "2026-12-03",
+    "reason": "核查当前按文件格式区分的上传上限，校正题库统一100 MB的历史口径。"
+  },
+  "review551:spot": {
+    "kind": "supplement",
+    "title": "阿里云 ECS：什么是抢占式实例",
+    "url": "https://help.aliyun.com/zh/ecs/user-guide/what-is-a-spot-instance",
+    "checkedOn": "2026-12-03",
+    "reason": "补充可中断低频任务的算力选型与回收风险，不把折扣资源当成无条件可靠容量。"
+  },
+  "review551:medical-governance": {
+    "kind": "supplement",
+    "title": "WHO：医疗多模态模型的伦理与治理建议",
+    "url": "https://www.who.int/news/item/18-01-2024-who-releases-ai-ethics-and-governance-guidance-for-large-multi-modal-models",
+    "checkedOn": "2026-12-03",
+    "reason": "课程外补充医疗模型虚假或不完整输出、专业利益相关方参与和独立审计要求。"
+  },
+  "review551:graph-rag-paper": {
+    "kind": "supplement",
+    "title": "GraphRAG 原论文：从局部到全局的查询聚焦摘要",
+    "url": "https://arxiv.org/abs/2404.16130",
+    "checkedOn": "2026-12-03",
+    "reason": "补充 GraphRAG 结合 RAG 与 QFS 的原始论述，解释选项重复问题。"
+  },
+  "review551:openai-embedding-class": {
+    "kind": "supplement",
+    "title": "LlamaIndex 官方：OpenAIEmbedding 参数与源码",
+    "url": "https://developers.llamaindex.ai/python/framework-api-reference/embeddings/openai/",
+    "checkedOn": "2026-12-03",
+    "reason": "核对 model、api_key、api_base 等嵌入客户端参数与职责，区分检索数量参数。"
+  },
+  "review551:openai-embedding-models": {
+    "kind": "supplement",
+    "title": "OpenAI 官方：text-embedding-3-small",
+    "url": "https://developers.openai.com/api/docs/models/text-embedding-3-small",
+    "checkedOn": "2026-12-03",
+    "reason": "补充嵌入模型提供方与系列命名，避免把百炼 v2/v3 与兼容客户端混淆。"
+  },
+  "review551:datasets": {
+    "kind": "supplement",
+    "title": "Hugging Face Datasets：创建数据集",
+    "url": "https://huggingface.co/docs/datasets/create_dataset",
+    "checkedOn": "2026-12-03",
+    "reason": "核对 from_dict 的列式字典用法，解释原选项中无键列表和标量字符串的错误。"
+  },
+  "review551:ragas-result": {
+    "kind": "supplement",
+    "title": "Ragas 官方：评测结果与追踪结构",
+    "url": "https://docs.ragas.io/en/latest/references/evaluation_schema/",
+    "checkedOn": "2026-12-03",
+    "reason": "当前 EvaluationResult 提供结果与 traces 等结构，不能假定所有指标都顶层暴露 reason。"
+  },
+  "review551:generative-agents": {
+    "kind": "supplement",
+    "title": "斯坦福 Generative Agents 原论文",
+    "url": "https://arxiv.org/abs/2304.03442",
+    "checkedOn": "2026-12-03",
+    "reason": "区分记忆、反思与规划驱动的社会模拟，和固定上下级工程协作框架。"
+  },
+  "review551:agentscope": {
+    "kind": "supplement",
+    "title": "AgentScope 原论文：灵活稳健的多 Agent 平台",
+    "url": "https://arxiv.org/abs/2402.14034",
+    "checkedOn": "2026-12-03",
+    "reason": "核对历史 AgentScope 的 actor 分布式设计及并行优化定位，不假设当前仓库仍保留所有旧演示。"
+  },
+  "review551:metagpt": {
+    "kind": "supplement",
+    "title": "MetaGPT 官方项目",
+    "url": "https://github.com/FoundationAgents/MetaGPT",
+    "checkedOn": "2026-12-03",
+    "reason": "补充软件工程角色协作与工程产物的框架定位。"
+  },
+  "review551:autogen": {
+    "kind": "supplement",
+    "title": "Microsoft AutoGen 官方文档",
+    "url": "https://microsoft.github.io/autogen/",
+    "checkedOn": "2026-12-03",
+    "reason": "补充多 Agent 对话应用框架的历史定位，避免把框架能力与某个演示人数混同。"
+  },
+  "review551:dropout": {
+    "kind": "supplement",
+    "title": "PyTorch 官方：Dropout",
+    "url": "https://docs.pytorch.org/docs/2.15/generated/torch.nn.Dropout.html",
+    "checkedOn": "2026-12-03",
+    "reason": "课程未展开 Dropout 的随机屏蔽机制，此处用官方定义补充正则化边界。"
+  },
+  "review551:amp": {
+    "kind": "supplement",
+    "title": "PyTorch 官方：自动混合精度",
+    "url": "https://docs.pytorch.org/docs/2.15/amp.html",
+    "checkedOn": "2026-12-03",
+    "reason": "补充 FP16 与 FP32 按算子混合使用及数值稳定性，区别于纯 INT8 量化。"
+  },
+  "review551:relu": {
+    "kind": "supplement",
+    "title": "Rectifier 神经网络原论文",
+    "url": "https://proceedings.mlr.press/v15/glorot11a.html",
+    "checkedOn": "2026-12-03",
+    "reason": "补充 ReLU 非饱和正区间的训练性质与梯度传播，不把提高学习率当成梯度消失通用解法。"
+  },
+  "review551:cloud-network": {
+    "kind": "supplement",
+    "title": "阿里云安全指南：网络访问控制",
+    "url": "https://help.aliyun.com/zh/acsg/network-access-control/",
+    "checkedOn": "2026-12-03",
+    "reason": "补充安全组、网络访问边界与 VPC 级控制的职责，区别于数据加密和 API 监控。"
+  },
+  "review551:pai-features": {
+    "kind": "supplement",
+    "title": "阿里云 PAI：核心功能与组件能力",
+    "url": "https://help.aliyun.com/zh/pai/product-overview/product-function-node-learn",
+    "checkedOn": "2026-12-03",
+    "reason": "核对数据源、训练调优和部署能力，校正PAI只能用OSS等过强表述。"
+  },
+  "review551:dts": {
+    "kind": "supplement",
+    "title": "阿里云：什么是数据传输服务 DTS",
+    "url": "https://help.aliyun.com/zh/dts/product-overview/what-is-dts",
+    "checkedOn": "2026-12-03",
+    "reason": "补充数据库迁移、同步、订阅的产品职责，避免与模型训练和镜像服务混淆。"
+  },
+  "review551:langchain-custom": {
+    "kind": "supplement",
+    "title": "LangChain 官方 LLM 基类源码",
+    "url": "https://github.com/langchain-ai/langchain/blob/master/libs/core/langchain_core/language_models/llms.py",
+    "checkedOn": "2026-12-03",
+    "reason": "核对自定义 LLM 除字符串调用核心外还需按框架实现类接口，避免把理论要素当完整类实现。"
+  },
+  "review551:marp": {
+    "kind": "supplement",
+    "title": "Marp 官方：Markdown 演示生态",
+    "url": "https://marp.app/",
+    "checkedOn": "2026-12-03",
+    "reason": "补充 Markdown 到幻灯片需渲染导出的流程，不把模型生成文本当成完成 PPT 文件。"
+  },
+  "review551:copyright-cn": {
+    "kind": "supplement",
+    "title": "国家版权局：《中华人民共和国著作权法》",
+    "url": "https://www.ncac.gov.cn/xxfb/flfg/flfg_532/202103/t20210309_50530.html",
+    "checkedOn": "2026-12-03",
+    "reason": "按作者、作品与许可转让制度补充知识产权问题，不能仅凭工具协议一句话决定一切。"
+  },
+  "review551:ai-authorship": {
+    "kind": "supplement",
+    "title": "美国版权局：AI 输出的人类原创贡献判断",
+    "url": "https://copyright.gov/newsnet/2025/1060.html",
+    "checkedOn": "2026-12-03",
+    "reason": "补充 AI 输出是否具备可保护的人类原创表达须逐案判断；仅作美国规则例证，不能泛化所有法域。"
+  },
+  "review551:mysql-vector": {
+    "kind": "supplement",
+    "title": "MySQL 官方：VECTOR 数据类型",
+    "url": "https://dev.mysql.com/doc/refman/26.7/en/vector.html",
+    "checkedOn": "2026-12-03",
+    "reason": "补充现代MySQL已出现VECTOR类型，纠正传统关系数据库永远不能存向量的过时结论。"
+  },
+  "review551:sklearn-f1": {
+    "kind": "supplement",
+    "title": "scikit-learn 官方：f1_score",
+    "url": "https://scikit-learn.org/stable/modules/generated/sklearn.metrics.f1_score.html",
+    "checkedOn": "2026-12-03",
+    "reason": "核对F1函数及其与Precision、Recall、Accuracy的区别。"
+  },
+  "review551:attention-explanation": {
+    "kind": "supplement",
+    "title": "研究论文：Attention is not Explanation",
+    "url": "https://aclanthology.org/N19-1357/",
+    "checkedOn": "2026-12-03",
+    "reason": "补充注意力权重可视化不自动证明因果解释或预测正确性的边界；不能据此替代临床验证。"
+  }
+}

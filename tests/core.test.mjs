@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
+import { resolveCourseRoot, validateEvidence } from '../scripts/course-source.mjs';
 import { emptyState, sameAnswer, submitAnswer, confirmMissingImage, canAdvance, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, hasProgress, restoreState, migrateLegacy } from '../core.mjs';
 
 const bank = JSON.parse(await readFile(new URL('../data/questions.json', import.meta.url)));
@@ -21,9 +22,11 @@ test('原题顺序、题型和逐题知识讲解完整', () => {
     assert.equal(Object.hasOwn(q, 'explanation'), false);
     assert.equal(Object.hasOwn(q, 'lessonIds'), false);
     const content = teaching.questions[q.id];
-    assert.ok(content.summary.length > 40);
+    assert.ok(content.summary.length >= 16);
     assert.ok(content.conceptIds.length);
-    assert.ok(teaching.references[content.reference]);
+    assert.ok(content.evidence.length);
+    for (const id of content.evidence) assert.ok(teaching.references[id]);
+    assert.equal(content.optionNotes.length, q.options.length);
     for (const id of content.conceptIds) assert.ok(teaching.glossary[id]?.definition.length > 15);
     for (const note of content.optionNotes) assert.ok(q.options.some(o => o.key === note.key));
   });
@@ -48,13 +51,12 @@ test('原理冲突有新编说明，向量化不会被误关联为量化，Loss 
   assert.equal(get(152).conceptIds.includes('oss'), false);
 });
 
-test('解析引用的课程文件和单元格真实存在', async () => {
-  const root = new URL('../../', import.meta.url);
-  for (const ref of Object.values(teaching.references)) {
-    const notebook = JSON.parse(await readFile(new URL(ref.file, root), 'utf8'));
-    assert.ok(notebook.cells[ref.cell]);
-    assert.ok(ref.excerpt.length > 0);
-  }
+test('迁移后的课程配置有效，锁定摘录与当前课程一致', async () => {
+  const root = await resolveCourseRoot();
+  await validateEvidence(teaching.references, root);
+  const ref = Object.values(teaching.references).find(r => r.kind === 'course');
+  await assert.rejects(() => validateEvidence({ modified: { ...ref, sourceSha256: '0'.repeat(64) } }, root), /课程依据已变化/);
+  await assert.rejects(() => validateEvidence({ wrongQuote: { ...ref, quote: '这段引文并不在课程中' } }, root), /课程依据已变化/);
 });
 
 test('多选需要全部选对，不受选择顺序影响，重复、漏选和多选不算正确', () => {

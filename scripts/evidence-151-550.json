@@ -1,0 +1,156 @@
+{
+  "supp151:runs-wait": {
+    "kind": "supplement",
+    "title": "阿里云旧版 Runs API：等待状态与提交工具输出",
+    "url": "https://www.alibabacloud.com/help/en/model-studio/runs",
+    "checkedOn": "2026-12-03",
+    "reason": "补充题库历史 Assistant API 的准确状态语义；官方示例明确 wait 在 completed 或 requires_action 等状态返回，工具结果需另行提交。"
+  },
+  "supp151:kv-cache": {
+    "kind": "supplement",
+    "title": "Hugging Face Transformers：KV Cache",
+    "url": "https://huggingface.co/docs/transformers/v4.57.0/en/cache_explanation",
+    "checkedOn": "2026-12-03",
+    "reason": "当前课程讲上下文缓存；补充本地自回归解码复用键值张量、减少重复计算的机制。"
+  },
+  "supp151:modelscope-agent": {
+    "kind": "supplement",
+    "title": "ModelScope-Agent 原论文",
+    "url": "https://arxiv.org/abs/2309.00986",
+    "checkedOn": "2026-12-03",
+    "reason": "当前课程主要使用 AgentScope，补充题库所指旧 ModelScope-Agent 的工具、记忆与任务规划能力。"
+  },
+  "supp151:step-back": {
+    "kind": "supplement",
+    "title": "Step-Back Prompting 原论文",
+    "url": "https://arxiv.org/abs/2310.06117",
+    "checkedOn": "2026-12-03",
+    "reason": "补充通过抽象形成更高层查询及背景推理的具体方法。"
+  },
+  "supp151:multi-query": {
+    "kind": "supplement",
+    "title": "LangChain MultiQueryRetriever 官方接口",
+    "url": "https://reference.langchain.com/python/langchain-classic/retrievers/multi_query/MultiQueryRetriever",
+    "checkedOn": "2026-12-03",
+    "reason": "补充多查询改写、分别召回并合并去重的接口机制。"
+  },
+  "supp151:bard": {
+    "kind": "supplement",
+    "title": "Google：Bard 更名 Gemini 官方说明",
+    "url": "https://blog.google/products-and-platforms/products/gemini/bard-gemini-advanced-app/",
+    "checkedOn": "2026-12-03",
+    "reason": "纠正题库干扰项把 Bard 归为微软产品；该产品来自 Google，现已更名。"
+  },
+  "supp151:knowledge-formats": {
+    "kind": "supplement",
+    "title": "阿里云 Flow 知识库创建与使用",
+    "url": "https://docs.agent.bailian.aliyun.com/zh/flow-agent/knowledge-base/create-and-use",
+    "checkedOn": "2026-12-03",
+    "reason": "补充具体知识库入口与支持能力；上传格式与文件大小需结合配额表，不能泛化到所有百炼产品。"
+  },
+  "supp151:flow-quotas": {
+    "kind": "supplement",
+    "title": "阿里云 Flow Agent 知识库配额与限制",
+    "url": "https://docs.agent.bailian.aliyun.com/zh/flow-agent/knowledge-base/quotas-and-limits",
+    "checkedOn": "2026-12-03",
+    "reason": "补充当前按格式区别的上传限制，以及结构化数据与文档搜索入口的CSV支持差异，纠正把100MB当作所有文件通用上限的旧口径。"
+  },
+  "supp151:generative-agents": {
+    "kind": "supplement",
+    "title": "Generative Agents 原论文与公开实验",
+    "url": "https://arxiv.org/abs/2304.03442",
+    "checkedOn": "2026-12-03",
+    "reason": "补充记忆、反思、规划和社会互动研究，区分小镇实验与通用多Agent开发框架。"
+  },
+  "supp151:generative-agents-code": {
+    "kind": "supplement",
+    "title": "Generative Agents 官方仓库配置",
+    "url": "https://github.com/joonspk-research/generative_agents",
+    "checkedOn": "2026-12-03",
+    "reason": "补充公开实验的人数与基础环境配置，人数是具体演示配置，不是系统定义。"
+  },
+  "supp151:metagpt": {
+    "kind": "supplement",
+    "title": "MetaGPT 原论文",
+    "url": "https://arxiv.org/abs/2308.00352",
+    "checkedOn": "2026-12-03",
+    "reason": "补充软件角色与标准流程协作的框架定位，区分其它多Agent项目。"
+  },
+  "supp151:autogen": {
+    "kind": "supplement",
+    "title": "Microsoft AutoGen 官方仓库",
+    "url": "https://github.com/microsoft/autogen",
+    "checkedOn": "2026-12-03",
+    "reason": "补充多Agent对话、工具及人工参与的框架能力；具体接口依版本。"
+  },
+  "supp151:copyright": {
+    "kind": "supplement",
+    "title": "中华人民共和国著作权法：国家版权局公布文本",
+    "url": "https://www.ncac.gov.cn/xxfb/flfg/flfg_532/202103/t20210309_50530.html",
+    "checkedOn": "2026-12-03",
+    "reason": "补充作者与权利归属的法定前提；AI输出是否构成作品及有效合同约定需具体判断，不能仅凭平台声明一概占有。"
+  },
+  "supp151:phash": {
+    "kind": "supplement",
+    "title": "pHash 官方文档",
+    "url": "https://www.phash.org/",
+    "checkedOn": "2026-12-03",
+    "reason": "补充感知哈希通过内容特征比较相似媒体的作用；相似线索不等于版权侵权裁决。"
+  },
+  "supp151:vector-index": {
+    "kind": "supplement",
+    "title": "LlamaIndex：Using VectorStoreIndex",
+    "url": "https://developers.llamaindex.ai/python/framework/module_guides/indexing/vector_store_index/",
+    "checkedOn": "2026-12-03",
+    "reason": "补充 from_documents 从文档转换节点、生成嵌入并加入向量索引的流程，避免单选题否认内部步骤。"
+  },
+  "supp151:graph-global": {
+    "kind": "supplement",
+    "title": "Microsoft GraphRAG：从局部到全局原论文",
+    "url": "https://arxiv.org/abs/2404.16130",
+    "checkedOn": "2026-12-03",
+    "reason": "补充 GraphRAG 与查询聚焦摘要的研究联系，不能只用检索技术名称推导所有大文本任务。"
+  },
+  "supp151:bge": {
+    "kind": "supplement",
+    "title": "FlagEmbedding 官方仓库",
+    "url": "https://github.com/FlagOpen/FlagEmbedding",
+    "checkedOn": "2026-12-03",
+    "reason": "补充 BGE 属于嵌入与检索表示路线，区别于查询改写和互联网取证。"
+  },
+  "supp151:intervention": {
+    "kind": "supplement",
+    "title": "阿里云百炼接入AI安全护栏官方指引",
+    "url": "https://help.aliyun.com/zh/document_detail/3174422.html",
+    "checkedOn": "2026-12-03",
+    "reason": "补充当前按工作空间配置输入/输出安全检测与自定义策略的接入方式，区别于题库旧界面的“快速干预”按钮名称。"
+  },
+  "supp151:pipl": {
+    "kind": "supplement",
+    "title": "中华人民共和国个人信息保护法：工信部门公布文本",
+    "url": "https://gzca.miit.gov.cn/zwgk/zcwj/zcfg/art/2021/art_98dffb76ef944db68c10194618c72559.html",
+    "checkedOn": "2026-12-03",
+    "reason": "区分内部工作人员变更与向另一处理者提供个人信息，补充第23条告知与单独同意等适用条件。"
+  },
+  "supp151:crag": {
+    "kind": "supplement",
+    "title": "Corrective Retrieval Augmented Generation 原论文",
+    "url": "https://arxiv.org/abs/2401.15884",
+    "checkedOn": "2026-12-03",
+    "reason": "补充检索质量评估及证据不足时采取纠正、扩展来源的 CRAG 路线。"
+  },
+  "supp151:qwen-vl": {
+    "kind": "supplement",
+    "title": "阿里云视觉理解模型文档",
+    "url": "https://help.aliyun.com/zh/model-studio/vision",
+    "checkedOn": "2026-12-03",
+    "reason": "补充图像描述、图表与文字提取等视觉理解能力，区别于专门的实时三维重建。"
+  },
+  "supp151:tingwu": {
+    "kind": "supplement",
+    "title": "通义听悟产品功能",
+    "url": "https://help.aliyun.com/zh/tingwu/features",
+    "checkedOn": "2026-12-03",
+    "reason": "补充音视频转写、摘要与翻译等产品能力，避免与图像生成混同。"
+  }
+}
