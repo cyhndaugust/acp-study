@@ -138,9 +138,9 @@ h3 { font-size: 1rem; font-weight: 600; }
 .map-number.skipped { color: #7b6032; background: #faf6eb; border-color: #e3d8be; }
 .map-number.current { outline: 2px solid var(--accent); outline-offset: 1px; font-weight: 600; }
 .map-number:focus-visible { outline: 2px solid #182e4e; outline-offset: 1px; }
-.map-type { display: inline-block; width: 7px; height: 7px; flex-shrink: 0; border: 1px solid currentColor; opacity: .7; pointer-events: none; }
-.map-type.single { border-radius: 50%; }
-.map-type.multiple { border-radius: 1px; }
+.map-type { display: inline-block; width: 7px; height: 7px; flex-shrink: 0; border: 1px solid currentColor; pointer-events: none; }
+.map-type.single { border-radius: 50%; color: #3972b8; background: #dfebfc; }
+.map-type.multiple { border-radius: 1px; color: #8a59b2; background: #eee4f8; }
 .map-result { position: absolute; bottom: 4px; right: 3px; font-size: 10px; line-height: 1.2; }
 .map-hint { margin-top: 9px; font-size: .6875rem; color: var(--muted); }
 .map-empty { grid-column: 1 / -1; padding: 20px 0; text-align: center; color: var(--muted); font-size: .75rem; }
