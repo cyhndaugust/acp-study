@@ -1,0 +1,25 @@
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const root = fileURLToPath(new URL('.', import.meta.url));
+const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.md': 'text/plain' };
+const allowed = new Set(['index.html', 'styles.css', 'app.js', 'core.mjs', 'notes.mjs', 'favicon.svg', 'data/questions.json', 'data/explanations.json']);
+const server = http.createServer(async (req, res) => {
+  try {
+    const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    const file = pathname === '/' ? 'index.html' : pathname.slice(1);
+    if (!allowed.has(file)) { res.writeHead(404); res.end('Not found'); return; }
+    const data = await readFile(path.join(root, file));
+    res.writeHead(200, { 'Content-Type': `${mime[path.extname(file)] || 'application/octet-stream'}; charset=utf-8`, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+    res.end(req.method === 'HEAD' ? undefined : data);
+  } catch { res.writeHead(400); res.end('Bad request'); }
+});
+let port = Number(process.env.PORT || 4173);
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT 必须是有效端口');
+server.on('error', error => {
+  if (error.code === 'EADDRINUSE' && port < 4190) { port++; server.listen(port, '127.0.0.1'); }
+  else { console.error(error.message); process.exitCode = 1; }
+});
+server.listen(port, '127.0.0.1', () => console.log(`ACP 顺序刷题已启动：http://127.0.0.1:${port}\n按 Ctrl+C 停止服务。`));

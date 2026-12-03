@@ -1,0 +1,21 @@
+{
+  "sourceName": "ACP1396.json",
+  "sourceSha256": "4a95ae5d948362308ff6b7b403deef42e9c4f16483bc5592bdd9ccdb32f8e442",
+  "count": 1396,
+  "missingImages": [
+    197,
+    318,
+    320,
+    568,
+    572,
+    576,
+    578,
+    582,
+    604,
+    611,
+    612,
+    823,
+    835
+  ],
+  "oldExplanationsImported": false
+}

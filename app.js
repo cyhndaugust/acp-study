@@ -1,0 +1,441 @@
+import { STORAGE_KEY, LEGACY_STORAGE_KEY, emptyState, submitAnswer, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, hasProgress, restoreState, migrateLegacy } from './core.mjs';
+import { NOTES_STORAGE_KEY, NOTE_LIMIT, emptyNotesStore, getNote, countNotes, setNote, restoreNotesStore, mergeNotesStores } from './notes.mjs';
+
+const app = document.querySelector('#app');
+const modal = document.querySelector('#modal');
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const statusText = { unanswered: '未作答', correct: '已答对', wrong: '已答错' };
+const btn = (text, action, value = '', style = '', extra = '') => `<button class="button ${style}" data-action="${action}" data-value="${esc(value)}" ${extra}>${text}</button>`;
+let bank = [], teachingData = null, state = emptyState(), view = 'sequence', reviewId = '', wrongLimit = 20;
+let retry = new Set(), revealed = new Set(), storageError = '', blockedRaw = null, stale = false, toastTimer;
+let mapOpen = !window.matchMedia('(max-width: 960px)').matches;
+let notes = emptyNotesStore(), noteEditor = null, noteDeleteConfirm = false, noteSaveTimer = null;
+let noteSaveStatus = '已保存', noteStorageError = '', blockedNoteRaw = null;
+
+function toast(text) {
+  const node = document.querySelector('#toast');
+  node.textContent = text; node.classList.add('visible');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => node.classList.remove('visible'), 2800);
+}
+
+function save() {
+  if (blockedRaw !== null || stale) return;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); storageError = ''; }
+  catch { storageError = '浏览器未能保存进度，请允许本地存储后再继续。'; }
+  const warning = document.querySelector('#storage-warning');
+  if (warning) { warning.textContent = storageError; warning.hidden = !storageError; }
+}
+
+function load() {
+  let raw;
+  try {
+    raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) state = restoreState(JSON.parse(raw), bank);
+    else {
+      const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacy) { raw = legacy; state = migrateLegacy(JSON.parse(legacy), bank); }
+    }
+    retry = new Set(Object.keys(state.drafts).filter(id => state.answers[id]));
+  } catch {
+    if (raw) {
+      blockedRaw = raw;
+      storageError = '旧进度暂时无法读取，原记录已保留。请下载旧记录后重新开始。';
+    } else storageError = '浏览器存储不可用，本次进度可能无法保留。';
+  }
+}
+
+function loadNotes() {
+  let raw;
+  try {
+    raw = localStorage.getItem(NOTES_STORAGE_KEY);
+    if (raw) notes = restoreNotesStore(JSON.parse(raw), bank);
+  } catch {
+    blockedNoteRaw = raw || null;
+    noteStorageError = raw ? '笔记暂时无法读取，原记录已保留，请下载旧记录后重建。' : '浏览器存储不可用，笔记暂时无法保存。';
+  }
+}
+
+function showNoteSaveStatus(message) {
+  noteSaveStatus = message;
+  const status = document.querySelector('[data-note-save-state]');
+  if (status) {
+    status.textContent = message;
+    status.classList.toggle('note-save-error', message === '暂未保存');
+  }
+  const warning = document.querySelector('#note-storage-warning');
+  if (warning) {
+    warning.hidden = !noteStorageError;
+    warning.querySelector('[data-note-warning-text]').textContent = noteStorageError;
+    warning.querySelector('button').hidden = blockedNoteRaw === null;
+  }
+}
+
+function saveNotes() {
+  if (blockedNoteRaw !== null) { showNoteSaveStatus('暂未保存'); return false; }
+  try {
+    const raw = localStorage.getItem(NOTES_STORAGE_KEY);
+    const remote = raw ? restoreNotesStore(JSON.parse(raw), bank) : emptyNotesStore();
+    notes = mergeNotesStores(remote, notes);
+    const serialized = JSON.stringify(notes);
+    if (raw !== serialized) localStorage.setItem(NOTES_STORAGE_KEY, serialized);
+    noteStorageError = '';
+    showNoteSaveStatus('已保存');
+    return true;
+  } catch {
+    noteStorageError = '笔记尚未保存到本地，请不要关闭页面，稍后可点击“完成”重试。';
+    showNoteSaveStatus('暂未保存');
+    return false;
+  }
+}
+
+function flushNoteSave() {
+  if (noteSaveTimer === null) return !noteStorageError;
+  clearTimeout(noteSaveTimer); noteSaveTimer = null;
+  return saveNotes();
+}
+
+function noteButton(q, key) {
+  const has = Boolean(getNote(notes, q.id, key).trim());
+  const editing = noteEditor?.questionId === q.id && noteEditor.key === key;
+  return btn(has ? '编辑笔记' : '添加笔记', 'note-edit', key, `option-note-button ${has ? 'has-note' : ''}`,
+    `data-note-button="${esc(key)}" aria-label="${has ? '编辑' : '添加'}选项 ${esc(key)} 的笔记" aria-expanded="${editing}"`);
+}
+
+function noteEditorHTML(q, key) {
+  const label = key === 'question' ? '整题笔记' : `选项 ${key} 的笔记`;
+  return `<div class="note-editor"><div class="note-editor-heading"><label for="note-input" ${key === 'question' ? 'class="sr-only"' : ''}>${label}</label><span class="note-save-state ${noteStorageError ? 'note-save-error' : ''}" role="status" aria-live="polite" data-note-save-state>${esc(noteSaveStatus)}</span></div>
+    <textarea id="note-input" data-note-key="${esc(key)}" data-note-question="${esc(q.id)}" rows="3" maxlength="${NOTE_LIMIT}" placeholder="${key === 'question' ? '用自己的话记下解题思路、易错点或疑问…' : '为什么选／不选这一项？哪个词让我误判了？'}">${esc(getNote(notes, q.id, key))}</textarea>
+    <div class="note-editor-footer"><div class="note-editor-actions">${noteDeleteConfirm ? `<span>删除这条笔记？</span>${btn('取消', 'note-delete-cancel', '', 'sm')}${btn('删除', 'note-delete-confirm', key, 'sm note-delete')}` : `${btn('删除', 'note-delete', key, 'sm note-delete')}${btn('完成', 'note-done', key, 'primary sm')}`}</div></div></div>`;
+}
+
+function optionNoteHTML(q, key) {
+  if (noteEditor?.questionId === q.id && noteEditor.key === key) return noteEditorHTML(q, key);
+  const text = getNote(notes, q.id, key);
+  return text.trim() ? `<div class="option-note-preview"><p>${esc(text)}</p></div>` : '';
+}
+
+function wholeQuestionNote(q) {
+  const editing = noteEditor?.questionId === q.id && noteEditor.key === 'question';
+  const text = getNote(notes, q.id, 'question');
+  return `<section class="whole-question-note ${text.trim() || editing ? 'has-content' : ''}" aria-label="整题笔记"><div class="whole-note-heading"><h3>整题笔记</h3>${editing ? '' : btn(text.trim() ? '编辑笔记' : '添加笔记', 'note-edit', 'question', 'sm has-note', `aria-label="${text.trim() ? '编辑' : '添加'}整题笔记"`)}</div>
+    ${editing ? noteEditorHTML(q, 'question') : text.trim() ? `<p class="whole-note-text">${esc(text)}</p>` : ''}</section>`;
+}
+
+function updateNoteBadges(q) {
+  const count = countNotes(notes, q.id), badge = document.querySelector('[data-question-note-count]');
+  if (badge) { badge.hidden = !count; badge.textContent = `笔记 ${count}`; }
+  document.querySelectorAll('[data-note-button]').forEach(button => {
+    const key = button.dataset.noteButton, has = Boolean(getNote(notes, q.id, key).trim());
+    button.textContent = has ? '编辑笔记' : '添加笔记';
+    button.classList.toggle('has-note', has);
+    button.setAttribute('aria-label', `${has ? '编辑' : '添加'}选项 ${key} 的笔记`);
+  });
+}
+
+function focusNoteEditor() {
+  const field = document.querySelector('#note-input');
+  if (!field) return;
+  field.style.height = 'auto'; field.style.height = `${Math.max(100, field.scrollHeight)}px`;
+  field.focus({ preventScroll: true });
+  field.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+}
+
+function currentQuestion() {
+  return view === 'review' ? bank.find(q => q.id === reviewId) : bank[state.position];
+}
+
+function wrongQuestions() {
+  return bank.filter(q => state.wrong[q.id]);
+}
+
+function dialog(title, body, actions, dismissible = true) {
+  modal.innerHTML = `<h2>${title}</h2>${body}<div class="dialog-actions">${actions}</div>`;
+  modal.dataset.required = dismissible ? 'false' : 'true';
+  if (!modal.open) modal.showModal();
+}
+
+function resumePrompt() {
+  const stats = progressStats(state), q = bank[state.position];
+  dialog('继续上次的学习？', `<p>上次停在 <strong>第 ${q.number} / ${bank.length} 题</strong>，已答 ${stats.answered} 道，错题集 ${stats.wrongCount} 道。</p><p class="subtle">继续会保留答案和作答状态。重新开始会清空本轮答题状态，从第 1 题开始，错题集和笔记会保留。</p>`, `${btn('重新开始', 'restart')}${btn('继续学习', 'continue', '', 'primary', 'autofocus')}`, false);
+}
+
+function header() {
+  const stats = progressStats(state);
+  return `<header class="page-header"><h1>ACP 顺序刷题</h1>${btn('重新开始', 'ask-restart', '', 'toolbar-button')}</header>
+    <nav class="tabs" aria-label="刷题模式"><button data-action="sequence" class="tab ${view === 'sequence' ? 'active' : ''}" ${view === 'sequence' ? 'aria-current="page"' : ''}>顺序刷题</button><button data-action="wrong-list" class="tab ${view !== 'sequence' ? 'active' : ''}" ${view !== 'sequence' ? 'aria-current="page"' : ''}>错题集 <span>${stats.wrongCount}</span></button><span class="progress-summary">已答 ${stats.answered} / ${bank.length}</span></nav>
+    <div id="storage-warning" class="notice warning" role="alert" ${storageError ? '' : 'hidden'}>${esc(storageError)}</div>
+    <div id="note-storage-warning" class="notice warning" role="alert" ${noteStorageError ? '' : 'hidden'}><span data-note-warning-text>${esc(noteStorageError)}</span> ${btn('下载旧笔记并重建', 'recover-notes', '', 'sm', blockedNoteRaw === null ? 'hidden' : '')}</div>`;
+}
+
+function questionMap() {
+  const active = currentQuestion()?.id;
+  return `<aside class="map-sidebar" aria-label="题库地图"><details id="question-map" class="question-map" ${mapOpen ? 'open' : ''}><summary>题库地图</summary>
+    <div class="map-legend"><span><i class="map-dot unanswered"></i>未答</span><span><i class="map-dot correct"></i>正确 ✓</span><span><i class="map-dot wrong"></i>错误 ×</span></div>
+    <div class="map-grid" role="group" aria-label="全部题号与答题状态">${bank.map((q, index) => {
+      const status = questionStatus(state, q.id), current = q.id === active;
+      const type = q.type === 'multiple' ? '多选' : '单选';
+      return `<button class="map-number ${status} ${current ? 'current' : ''}" data-action="jump-question" data-value="${index}" data-question-type="${q.type}" ${current ? 'aria-current="step"' : ''} aria-label="第 ${q.number} 题，${type}，${statusText[status]}${current ? '，当前题目' : ''}" title="第 ${q.number} 题 · ${type} · ${statusText[status]}"><span>${q.number}</span><span class="map-type" aria-hidden="true">${q.type === 'multiple' ? '多' : '单'}</span><small class="map-result" aria-hidden="true">${status === 'correct' ? '✓' : status === 'wrong' ? '×' : ''}</small></button>`;
+    }).join('')}</div></details></aside>`;
+}
+
+function revealMapCurrent() {
+  const grid = document.querySelector('.map-grid'), current = grid?.querySelector('.current');
+  if (!grid?.clientHeight || !current) return;
+  const top = current.offsetTop, bottom = top + current.offsetHeight;
+  if (top < grid.scrollTop || bottom > grid.scrollTop + grid.clientHeight) grid.scrollTop = top - (grid.clientHeight - current.offsetHeight) / 2;
+}
+
+function render({ revealCurrent = false, collapseMap = false } = {}) {
+  flushNoteSave();
+  if (noteEditor && (view === 'wrong-list' || noteEditor.questionId !== currentQuestion()?.id)) { noteEditor = null; noteDeleteConfirm = false; }
+  const focused = document.activeElement;
+  const focusNote = focused?.matches('#note-input') && noteEditor ? { key: focused.dataset.noteKey, start: focused.selectionStart, end: focused.selectionEnd } : null;
+  const existing = document.querySelector('#question-map');
+  const mapScroll = document.querySelector('.map-grid')?.scrollTop || 0;
+  if (collapseMap) mapOpen = false;
+  else if (existing) mapOpen = existing.open;
+  const stats = progressStats(state);
+  app.innerHTML = `<div class="page">${header()}<div class="study-layout"><main id="main" tabindex="-1">${view === 'wrong-list' ? wrongList() : questionView(currentQuestion())}</main>${questionMap()}</div><footer class="page-footer"><span class="green">答对 ${stats.correct}</span><span class="red">答错 ${stats.incorrect}</span></footer></div>`;
+  document.querySelector('.map-grid').scrollTop = mapScroll;
+  if (revealCurrent) revealMapCurrent();
+  const field = document.querySelector('#note-input');
+  if (field) {
+    field.style.height = 'auto'; field.style.height = `${Math.max(100, field.scrollHeight)}px`;
+    if (focusNote && field.dataset.noteKey === focusNote.key) { field.focus({ preventScroll: true }); field.setSelectionRange(focusNote.start, focusNote.end); }
+  }
+}
+
+function questionView(q) {
+  if (!q) return '<section class="card empty"><h2>错题已全部移出</h2><p>可以返回顺序刷题继续学习。</p></section>';
+  const record = state.answers[q.id], status = questionStatus(state, q.id);
+  const show = Boolean((record && !retry.has(q.id)) || revealed.has(q.id));
+  const selected = retry.has(q.id) ? state.drafts[q.id] || [] : record?.selected || state.drafts[q.id] || [];
+  const wrongs = wrongQuestions(), index = view === 'review' ? wrongs.findIndex(x => x.id === q.id) : state.position;
+  const total = view === 'review' ? wrongs.length : bank.length;
+  return `${view === 'review' ? `<div class="review-heading">${btn('返回错题集', 'wrong-list', '', 'text-button')}<span>错题复习 ${index + 1} / ${total}</span></div>` : ''}
+    <section class="card question-card"><div class="question-meta"><div class="question-labels"><span class="question-number">第 ${q.number} 题 <span class="subtle">/ ${bank.length}</span></span><span class="tag">${q.type === 'multiple' ? '多选' : '单选'}</span>${record ? `<span class="status ${status}">${statusText[status]}</span>` : ''}<span class="note-count" data-question-note-count ${countNotes(notes, q.id) ? '' : 'hidden'}>笔记 ${countNotes(notes, q.id)}</span></div>${btn(state.wrong[q.id] ? '移出错题集' : '加入错题集', 'toggle-wrong', q.id, `collection-button ${state.wrong[q.id] ? 'saved' : ''}`)}</div>
+    <h2 class="question-stem">${esc(q.stem)}</h2>
+    ${q.missingImage ? '<p class="notice warning">这道题缺少原题图片，暂不计分。可以查看讲解或直接继续下一题。</p>' : ''}
+    <div class="options" role="group" aria-label="选择答案">${q.options.map(o => {
+      const checked = selected.includes(o.key), right = show && q.answer.includes(o.key), wrong = show && checked && !right;
+      return `<div class="option-shell ${checked ? 'selected' : ''} ${right ? 'right' : ''} ${wrong ? 'incorrect' : ''}"><div class="option-line"><label class="option"><input type="${q.type === 'single' ? 'radio' : 'checkbox'}" name="answer" value="${esc(o.key)}" ${checked ? 'checked' : ''} ${show || q.missingImage ? 'disabled' : ''}><span class="option-key">${esc(o.key)}</span><span class="option-text">${esc(o.text)}</span>${right ? '<span class="option-mark" aria-label="正确选项">✓</span>' : wrong ? '<span class="option-mark" aria-label="错误选项">×</span>' : ''}</label>${show ? noteButton(q, o.key) : ''}</div>${show ? optionNoteHTML(q, o.key) : ''}</div>`;
+    }).join('')}</div>
+    <div class="question-actions">${btn('上一题', 'step', -1, '', index <= 0 ? 'disabled' : '')}<div class="actions-right">${show ? btn('重新作答', 'retry', q.id) : q.missingImage ? btn('查看讲解', 'reveal', q.id) : btn('提交答案', 'submit', '', 'primary')}${btn(index >= total - 1 ? '已经是最后一题' : '下一题', 'step', 1, show ? 'primary' : '', index >= total - 1 ? 'disabled' : '')}</div></div>
+    ${show ? explanation(q, record, selected) : ''}</section>`;
+}
+
+function explanation(q, record, selected) {
+  const answered = record && !q.missingImage;
+  const content = teachingData.questions[q.id];
+  const reference = teachingData.references[content.reference];
+  return `<section class="explanation" id="explanation"><div class="result-title ${answered && !record.correct ? 'red' : 'green'}"><h3>${!answered ? '本题参考答案' : record.correct ? '回答正确' : '回答错误'}</h3><span>${answered ? `你的答案 <strong>${selected.join('、')}</strong><span class="result-separator">/</span>` : ''}题库答案 <strong>${q.answer.join('、')}</strong></span></div>
+    ${wholeQuestionNote(q)}
+    <section class="answer-analysis"><h3>解析</h3><p class="analysis-summary">${esc(content.summary)}</p>
+    ${content.optionNotes.length ? `<ul class="option-analysis">${content.optionNotes.map(note => `<li><span class="analysis-key ${note.chosen ? 'chosen' : ''}">${esc(note.key)} · ${note.chosen ? '应选' : '不选'}</span><p>${esc(note.text)}</p></li>`).join('')}</ul>` : ''}
+    <details class="course-reference"><summary>课程依据</summary><p>${esc(reference.title.replace(/^[\d_]+/, '').replace(/_/g, ' '))}</p></details></section>
+    <section class="concept-intro"><h3>概念简介</h3><dl>${content.conceptIds.map(id => { const concept = teachingData.glossary[id]; return `<div class="concept-entry"><dt>${esc(concept.term)}</dt><dd>${esc(concept.definition)}</dd></div>`; }).join('')}</dl></section>
+    <div class="reading-actions">${view === 'review' && record?.correct && state.wrong[q.id] ? btn('已掌握，移出错题集', 'toggle-wrong', q.id) : ''}${btn('下一题', 'step', 1, 'primary', (view === 'review' ? wrongQuestions().findIndex(x => x.id === q.id) >= wrongQuestions().length - 1 : state.position >= bank.length - 1) ? 'disabled' : '')}</div></section>`;
+}
+
+function wrongList() {
+  const list = wrongQuestions();
+  if (!list.length) return `<section class="card empty"><h2>暂无错题</h2>${btn('继续顺序刷题', 'sequence', '', 'primary')}</section>`;
+  return `<section class="card wrong-card"><div class="wrong-heading"><h2>错题集 <span class="subtle">${list.length} 题</span></h2>${btn('复习错题', 'review', list[0].id, 'primary')}</div>
+    <div class="wrong-list">${list.slice(0, wrongLimit).map(q => `<div class="wrong-row"><button class="wrong-question" data-action="review" data-value="${esc(q.id)}"><span class="wrong-row-meta"><strong>第 ${q.number} 题</strong><span class="status ${questionStatus(state, q.id)}">${statusText[questionStatus(state, q.id)]}</span>${state.wrong[q.id].reason === 'manual' ? '<span class="subtle">手动加入</span>' : ''}</span><span class="wrong-stem">${esc(q.stem)}</span></button>${btn('移出', 'toggle-wrong', q.id, 'sm')}</div>`).join('')}</div>
+    ${list.length > wrongLimit ? btn('再显示 20 道', 'more-wrong', '', 'load-more') : ''}</section>`;
+}
+
+function beginReview(id) {
+  const q = bank.find(q => q.id === id); if (!q) return;
+  view = 'review'; reviewId = id;
+  retry.add(id); revealed.delete(id); state.drafts[id] = [];
+  state.updatedAt = Date.now(); save(); render({ revealCurrent: true }); window.scrollTo(0, 0);
+}
+
+function step(delta) {
+  if (view === 'review') {
+    const list = wrongQuestions(), index = list.findIndex(q => q.id === reviewId), next = list[index + delta];
+    if (next) beginReview(next.id);
+  } else {
+    const index = Math.max(0, Math.min(bank.length - 1, state.position + delta));
+    jumpToQuestion(state, index, bank.length); save(); render({ revealCurrent: true }); window.scrollTo(0, 0);
+  }
+}
+
+function restart() {
+  state = restartProgress(state); retry.clear(); revealed.clear();
+  view = 'sequence'; modal.close(); save(); render({ revealCurrent: true }); window.scrollTo(0, 0);
+}
+
+function initialPrompt() {
+  if (blockedRaw !== null) {
+    dialog('本地进度需要恢复', '<p>发现无法读取的旧记录。可以先下载原始记录，再重新建立进度；旧版的存储记录不会被删除。</p>', `${btn('下载旧记录并重新开始', 'recover', '', 'primary')}${btn('暂不覆盖', 'continue')}`, false);
+  } else if (hasProgress(state)) resumePrompt();
+}
+
+function downloadOldRecord() {
+  const url = URL.createObjectURL(new Blob([blockedRaw], { type: 'application/json' }));
+  const link = document.createElement('a'); link.href = url; link.download = 'ACP-旧进度恢复记录.json'; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  blockedRaw = null; storageError = ''; restart();
+}
+
+modal.addEventListener('cancel', event => {
+  if (modal.dataset.required === 'true') event.preventDefault();
+});
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-action]'); if (!button || button.disabled) return;
+  event.preventDefault();
+  if (stale && button.dataset.action !== 'reload') { toast('另一个页面更新了进度，请先刷新。'); return; }
+  const { action, value } = button.dataset;
+  switch (action) {
+    case 'skip': document.querySelector('#main')?.focus(); break;
+    case 'continue': modal.close(); save(); break;
+    case 'cancel': modal.close(); break;
+    case 'restart': restart(); break;
+    case 'ask-restart': dialog('从第 1 题重新开始？', '<p>本轮答案和作答状态会清空，错题集和笔记会保留。</p>', `${btn('取消', 'cancel')}${btn('重新开始', 'restart', '', 'primary')}`); break;
+    case 'sequence': view = 'sequence'; render({ revealCurrent: true }); window.scrollTo(0, 0); break;
+    case 'wrong-list': view = 'wrong-list'; render({ revealCurrent: true }); window.scrollTo(0, 0); break;
+    case 'more-wrong': wrongLimit += 20; render(); break;
+    case 'review': beginReview(value); break;
+    case 'toggle-wrong': {
+      const list = wrongQuestions(), index = list.findIndex(q => q.id === value);
+      const added = toggleWrong(state, value);
+      if (view === 'review' && !added && reviewId === value) {
+        const remaining = wrongQuestions();
+        if (remaining.length) { reviewId = remaining[Math.min(index, remaining.length - 1)].id; retry.add(reviewId); revealed.delete(reviewId); state.drafts[reviewId] = []; }
+        else view = 'wrong-list';
+      }
+      save(); render(); toast(added ? '已加入错题集' : '已移出错题集'); break;
+    }
+    case 'retry': retry.add(value); revealed.delete(value); state.drafts[value] = []; state.updatedAt = Date.now(); save(); render(); break;
+    case 'reveal': revealed.add(value); render(); break;
+    case 'step': step(Number(value)); break;
+    case 'note-edit': {
+      const q = currentQuestion(); if (!q || (value !== 'question' && !q.options.some(option => option.key === value))) break;
+      flushNoteSave();
+      noteEditor = { questionId: q.id, key: value }; noteDeleteConfirm = false;
+      noteSaveStatus = noteStorageError ? '暂未保存' : getNote(notes, q.id, value).trim() ? '已保存' : '尚未填写';
+      render(); focusNoteEditor(); break;
+    }
+    case 'note-done': {
+      if (!flushNoteSave() && !saveNotes()) { toast('笔记暂未保存，请稍后重试。'); break; }
+      const key = noteEditor?.key;
+      const hasText = key && getNote(notes, currentQuestion().id, key).trim();
+      noteEditor = null; noteDeleteConfirm = false; render();
+      document.querySelector(`[data-action="note-edit"][data-value="${key}"]`)?.focus({ preventScroll: true });
+      toast(hasText ? '笔记已保存' : '笔记已收起');
+      break;
+    }
+    case 'note-delete':
+      flushNoteSave(); noteDeleteConfirm = true; render();
+      document.querySelector('[data-action="note-delete-cancel"]')?.focus({ preventScroll: true }); break;
+    case 'note-delete-cancel': noteDeleteConfirm = false; render(); focusNoteEditor(); break;
+    case 'note-delete-confirm': {
+      const q = currentQuestion(); if (!q || noteEditor?.questionId !== q.id || noteEditor.key !== value) break;
+      clearTimeout(noteSaveTimer); noteSaveTimer = null;
+      setNote(notes, q, value, '');
+      const saved = saveNotes();
+      noteEditor = null; noteDeleteConfirm = false; render();
+      document.querySelector(`[data-action="note-edit"][data-value="${value}"]`)?.focus({ preventScroll: true });
+      toast(saved ? '笔记已删除' : '删除暂未保存，请稍后重试。'); break;
+    }
+    case 'recover-notes':
+      dialog('下载旧笔记并重建？', '<p>会先下载无法读取的原始笔记，再保存当前页面中的新笔记。答题进度和错题集不会改变。</p>', `${btn('取消', 'cancel')}${btn('下载并重建', 'confirm-recover-notes', '', 'primary')}`); break;
+    case 'confirm-recover-notes': {
+      if (blockedNoteRaw === null) break;
+      const url = URL.createObjectURL(new Blob([blockedNoteRaw], { type: 'application/json' }));
+      const link = document.createElement('a'); link.href = url; link.download = 'ACP-笔记恢复记录.json'; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      try { localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notes)); blockedNoteRaw = null; noteStorageError = ''; }
+      catch { noteStorageError = '旧笔记已下载，但新笔记仍未能保存。'; }
+      modal.close(); render(); break;
+    }
+    case 'jump-question': {
+      const position = Number(value);
+      if (!jumpToQuestion(state, position, bank.length)) break;
+      view = 'sequence'; save();
+      render({ revealCurrent: true, collapseMap: window.matchMedia('(max-width: 960px)').matches });
+      window.scrollTo(0, 0);
+      document.querySelector('#main')?.focus({ preventScroll: true });
+      break;
+    }
+    case 'submit': {
+      const q = currentQuestion(); if (!q) break;
+      if (state.answers[q.id] && !retry.has(q.id)) break;
+      try {
+        const record = submitAnswer(state, q, state.drafts[q.id] || []);
+        retry.delete(q.id); revealed.delete(q.id); save(); render();
+        document.querySelector('#explanation')?.scrollIntoView({ behavior: 'auto', block: 'start' });
+        if (!record.correct) toast('已自动收录到错题集');
+      } catch (error) { toast(error.message); }
+      break;
+    }
+    case 'recover': downloadOldRecord(); break;
+    case 'reload': location.reload(); break;
+  }
+});
+
+document.addEventListener('change', event => {
+  if (event.target.name !== 'answer' || stale) return;
+  const q = currentQuestion();
+  if (!q || q.missingImage || (state.answers[q.id] && !retry.has(q.id))) return;
+  state.drafts[q.id] = [...document.querySelectorAll('input[name="answer"]:checked')].map(input => input.value);
+  state.updatedAt = Date.now();
+  document.querySelectorAll('.option-shell').forEach(option => option.classList.toggle('selected', option.querySelector('input').checked));
+  save();
+});
+
+document.addEventListener('input', event => {
+  const field = event.target;
+  if (!field.matches('#note-input')) return;
+  const q = currentQuestion();
+  if (!q || noteEditor?.questionId !== q.id || noteEditor.key !== field.dataset.noteKey) return;
+  try { setNote(notes, q, noteEditor.key, field.value); }
+  catch (error) { toast(error.message); return; }
+  field.style.height = 'auto'; field.style.height = `${Math.max(100, field.scrollHeight)}px`;
+  updateNoteBadges(q); showNoteSaveStatus('保存中…');
+  clearTimeout(noteSaveTimer);
+  noteSaveTimer = setTimeout(() => { noteSaveTimer = null; saveNotes(); }, 700);
+});
+
+document.addEventListener('focusout', event => { if (event.target.matches('#note-input')) flushNoteSave(); });
+window.addEventListener('pagehide', flushNoteSave);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushNoteSave(); });
+
+document.addEventListener('toggle', event => {
+  if (event.target.id !== 'question-map') return;
+  if (mapOpen === event.target.open) return;
+  mapOpen = event.target.open;
+  if (mapOpen) revealMapCurrent();
+}, true);
+
+window.addEventListener('storage', event => {
+  if (event.key === NOTES_STORAGE_KEY) {
+    if (!event.newValue || blockedNoteRaw !== null) return;
+    try {
+      notes = mergeNotesStores(notes, restoreNotesStore(JSON.parse(event.newValue), bank));
+      if (JSON.stringify(notes) !== event.newValue) saveNotes();
+      if (document.activeElement?.matches('#note-input')) updateNoteBadges(currentQuestion());
+      else render();
+    } catch { noteStorageError = '其他页面的笔记未能读取，当前页面的笔记仍保留。'; showNoteSaveStatus('暂未保存'); }
+    return;
+  }
+  if (event.key !== STORAGE_KEY || event.newValue === JSON.stringify(state)) return;
+  stale = true; storageError = '另一个页面更新了学习进度，请刷新后继续。'; render();
+  dialog('学习进度已更新', '<p>为避免覆盖另一个页面的记录，请刷新后继续。</p>', btn('刷新并读取进度', 'reload', '', 'primary'), false);
+});
+
+try {
+  // TEACHING_DATA_START
+  const [bankResponse, teachingResponse] = await Promise.all([fetch('./data/questions.json'), fetch('./data/explanations.json')]);
+  if (!bankResponse.ok || !teachingResponse.ok) throw new Error('题库或新解析文件无法读取');
+  bank = (await bankResponse.json()).sort((a, b) => a.number - b.number);
+  teachingData = await teachingResponse.json();
+  // TEACHING_DATA_END
+  if (bank.some(q => !teachingData.questions[q.id])) throw new Error('新解析尚未覆盖全部题目');
+  load(); loadNotes(); render({ revealCurrent: true }); initialPrompt();
+} catch (error) {
+  app.innerHTML = `<main class="page"><section class="card empty"><h1>题库暂未加载成功</h1><p>${esc(error.message)}</p><p>请打开“知行ACP-离线学习.html”，或运行 npm start 后访问本地网址。</p></section></main>`;
+}
