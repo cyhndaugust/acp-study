@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
-import { emptyState, sameAnswer, submitAnswer, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, hasProgress, restoreState, migrateLegacy } from '../core.mjs';
+import { emptyState, sameAnswer, submitAnswer, confirmMissingImage, canAdvance, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, hasProgress, restoreState, migrateLegacy } from '../core.mjs';
 
 const bank = JSON.parse(await readFile(new URL('../data/questions.json', import.meta.url)));
 const teaching = JSON.parse(await readFile(new URL('../data/explanations.json', import.meta.url)));
@@ -66,16 +66,20 @@ test('多选需要全部选对，不受选择顺序影响，重复、漏选和�
   assert.equal(submitAnswer(s, multiple, multiple.answer.slice(0, 1), now).correct, false);
 });
 
-test('提交立即记录状态，答错自动收录，后续答对不会自行移出错题集', () => {
+test('提交后锁定答案，仅重新开始才能重答，跨轮次保留错题', () => {
   const s = emptyState();
   assert.equal(questionStatus(s, single.id), 'unanswered');
   submitAnswer(s, single, [wrongChoice], now);
   assert.equal(questionStatus(s, single.id), 'wrong');
   assert.equal(s.wrong[single.id].reason, 'wrong');
-  submitAnswer(s, single, single.answer, now + 1);
-  assert.equal(questionStatus(s, single.id), 'correct');
-  assert.ok(s.wrong[single.id]);
-  assert.equal(s.answers[single.id].attempts, 2);
+  const before = structuredClone(s);
+  assert.throws(() => submitAnswer(s, single, single.answer, now + 1), /重新开始/);
+  assert.deepEqual(s, before);
+  const restarted = restartProgress(s, now + 2);
+  submitAnswer(restarted, single, single.answer, now + 3);
+  assert.equal(questionStatus(restarted, single.id), 'correct');
+  assert.ok(restarted.wrong[single.id]);
+  assert.equal(restarted.answers[single.id].attempts, 1);
 });
 
 test('未答和已答对题都可手动加入错题集，移出不改变作答状态', () => {
@@ -96,11 +100,46 @@ test('未选、非法选项与缺图题不产生答题记录', () => {
   assert.equal(Object.keys(s.answers).length, 0);
 });
 
-test('进度按不同题目和最近结果统计，重做不会增加已答总数', () => {
+test('进度按本轮已提交的不同题目统计', () => {
   const s = emptyState();
   submitAnswer(s, single, [wrongChoice], now);
-  submitAnswer(s, single, single.answer, now + 1);
-  assert.deepEqual(progressStats(s), { answered: 1, correct: 1, incorrect: 0, wrongCount: 1 });
+  submitAnswer(s, multiple, multiple.answer, now + 1);
+  assert.deepEqual(progressStats(s), { answered: 2, correct: 1, incorrect: 1, skipped: 0, wrongCount: 1 });
+});
+
+test('未提交与暂存选项都不能进入下一题，提交后才放行', () => {
+  const s = emptyState();
+  assert.equal(canAdvance(s, single), false);
+  s.drafts[single.id] = single.answer;
+  assert.equal(canAdvance(s, single), false);
+  submitAnswer(s, single, single.answer, now);
+  assert.equal(canAdvance(s, single), true);
+  assert.equal(canAdvance(restartProgress(s), single), false);
+});
+
+test('缺图题需明确确认，确认持久保存但不计入对错和已答数', () => {
+  const s = emptyState(), q = bank.find(q => q.missingImage);
+  assert.equal(canAdvance(s, q), false);
+  assert.throws(() => confirmMissingImage(s, single, now));
+  confirmMissingImage(s, q, now);
+  confirmMissingImage(s, q, now + 1);
+  assert.equal(s.skipped[q.id], now);
+  const restored = restoreState(JSON.parse(JSON.stringify(s)), bank);
+  assert.equal(canAdvance(restored, q), true);
+  assert.equal(questionStatus(restored, q.id), 'skipped');
+  assert.deepEqual(progressStats(restored), { answered: 0, correct: 0, incorrect: 0, skipped: 1, wrongCount: 0 });
+  assert.deepEqual(restartProgress(restored).skipped, {});
+});
+
+test('兼容没有缺图字段的旧缓存，已答题的旧重答草稿不再生效', () => {
+  const s = emptyState();
+  submitAnswer(s, single, single.answer, now);
+  s.drafts[single.id] = [wrongChoice];
+  delete s.skipped;
+  const restored = restoreState(s, bank);
+  assert.deepEqual(restored.drafts, {});
+  assert.equal(canAdvance(restored, single), true);
+  assert.throws(() => submitAnswer(restored, single, [wrongChoice]), /重新开始/);
 });
 
 test('缓存恢复当前题号、答案、暂存选择和错题，正确性按原答案重算', () => {
@@ -175,12 +214,16 @@ test('损坏缓存拒绝恢复，避免把非法状态显示成进度', () => {
   assert.throws(() => restoreState(s, bank));
 });
 
-test('离线页内嵌最新核心逻辑，无外部脚本与样式依赖且脚本语法有效', async () => {
+test('离线页内嵌最新核心、界面和样式，无外部依赖且脚本语法有效', async () => {
   const html = await readFile(new URL('../知行ACP-离线学习.html', import.meta.url), 'utf8');
   const core = await readFile(new URL('../core.mjs', import.meta.url), 'utf8');
   const notes = await readFile(new URL('../notes.mjs', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../styles.css', import.meta.url), 'utf8');
+  const app = await readFile(new URL('../app.js', import.meta.url), 'utf8');
   assert.ok(html.includes(core.replace(/^export /gm, '')));
   assert.ok(html.includes(notes.replace(/^export /gm, '')));
+  assert.ok(html.includes(`<style>${css}</style>`));
+  for (const source of app.replace(/^import .*;\n/gm, '').split(/  \/\/ TEACHING_DATA_START[\s\S]*?  \/\/ TEACHING_DATA_END/)) assert.ok(html.includes(source));
   assert.equal(html.includes('【AI生成的答案解析】'), false);
   assert.equal(html.includes('secondary-knowledge'), false);
   assert.equal(/<script[^>]+src=/.test(html), false);

@@ -1,14 +1,16 @@
-import { STORAGE_KEY, LEGACY_STORAGE_KEY, emptyState, submitAnswer, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, hasProgress, restoreState, migrateLegacy } from './core.mjs';
+import { STORAGE_KEY, LEGACY_STORAGE_KEY, emptyState, submitAnswer, confirmMissingImage, canAdvance, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, hasProgress, restoreState, migrateLegacy } from './core.mjs';
 import { NOTES_STORAGE_KEY, NOTE_LIMIT, emptyNotesStore, getNote, countNotes, setNote, restoreNotesStore, mergeNotesStores } from './notes.mjs';
 
 const app = document.querySelector('#app');
 const modal = document.querySelector('#modal');
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const statusText = { unanswered: '未作答', correct: '已答对', wrong: '已答错' };
+const statusText = { unanswered: '未作答', correct: '已答对', wrong: '已答错', skipped: '缺图 · 不计分' };
+const noteIcon = '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M11 4H4v12h12V9M9 11l1-4 5-5 3 3-5 5-4 1Z" stroke-linejoin="round"/></svg>';
 const btn = (text, action, value = '', style = '', extra = '') => `<button class="button ${style}" data-action="${action}" data-value="${esc(value)}" ${extra}>${text}</button>`;
 let bank = [], teachingData = null, state = emptyState(), view = 'sequence', reviewId = '', wrongLimit = 20;
-let retry = new Set(), revealed = new Set(), storageError = '', blockedRaw = null, stale = false, toastTimer;
+let storageError = '', blockedRaw = null, stale = false, toastTimer;
 let mapOpen = !window.matchMedia('(max-width: 960px)').matches;
+let mapFilter = 'all', mapRange = 'all';
 let notes = emptyNotesStore(), noteEditor = null, noteDeleteConfirm = false, noteSaveTimer = null;
 let noteSaveStatus = '已保存', noteStorageError = '', blockedNoteRaw = null;
 
@@ -35,7 +37,6 @@ function load() {
       const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
       if (legacy) { raw = legacy; state = migrateLegacy(JSON.parse(legacy), bank); }
     }
-    retry = new Set(Object.keys(state.drafts).filter(id => state.answers[id]));
   } catch {
     if (raw) {
       blockedRaw = raw;
@@ -97,7 +98,7 @@ function flushNoteSave() {
 function noteButton(q, key) {
   const has = Boolean(getNote(notes, q.id, key).trim());
   const editing = noteEditor?.questionId === q.id && noteEditor.key === key;
-  return btn(has ? '编辑笔记' : '添加笔记', 'note-edit', key, `option-note-button ${has ? 'has-note' : ''}`,
+  return btn(`${noteIcon}<span class="note-button-label">${has ? '已记' : '笔记'}</span>`, 'note-edit', key, `option-note-button ${has ? 'has-note' : ''}`,
     `data-note-button="${esc(key)}" aria-label="${has ? '编辑' : '添加'}选项 ${esc(key)} 的笔记" aria-expanded="${editing}"`);
 }
 
@@ -117,7 +118,7 @@ function optionNoteHTML(q, key) {
 function wholeQuestionNote(q) {
   const editing = noteEditor?.questionId === q.id && noteEditor.key === 'question';
   const text = getNote(notes, q.id, 'question');
-  return `<section class="whole-question-note ${text.trim() || editing ? 'has-content' : ''}" aria-label="整题笔记"><div class="whole-note-heading"><h3>整题笔记</h3>${editing ? '' : btn(text.trim() ? '编辑笔记' : '添加笔记', 'note-edit', 'question', 'sm has-note', `aria-label="${text.trim() ? '编辑' : '添加'}整题笔记"`)}</div>
+  return `<section class="whole-question-note ${text.trim() || editing ? 'has-content' : ''}" aria-label="整题笔记"><div class="whole-note-heading"><div><h3>整题笔记</h3><span class="note-persistence">长期保留，重新开始也不会清除</span></div>${editing ? '' : btn(text.trim() ? '编辑' : '记笔记', 'note-edit', 'question', 'sm has-note', `aria-label="${text.trim() ? '编辑' : '添加'}整题笔记"`)}</div>
     ${editing ? noteEditorHTML(q, 'question') : text.trim() ? `<p class="whole-note-text">${esc(text)}</p>` : ''}</section>`;
 }
 
@@ -126,7 +127,7 @@ function updateNoteBadges(q) {
   if (badge) { badge.hidden = !count; badge.textContent = `笔记 ${count}`; }
   document.querySelectorAll('[data-note-button]').forEach(button => {
     const key = button.dataset.noteButton, has = Boolean(getNote(notes, q.id, key).trim());
-    button.textContent = has ? '编辑笔记' : '添加笔记';
+    button.querySelector('.note-button-label').textContent = has ? '已记' : '笔记';
     button.classList.toggle('has-note', has);
     button.setAttribute('aria-label', `${has ? '编辑' : '添加'}选项 ${key} 的笔记`);
   });
@@ -161,8 +162,10 @@ function resumePrompt() {
 
 function header() {
   const stats = progressStats(state);
-  return `<header class="page-header"><h1>ACP 顺序刷题</h1>${btn('重新开始', 'ask-restart', '', 'toolbar-button')}</header>
-    <nav class="tabs" aria-label="刷题模式"><button data-action="sequence" class="tab ${view === 'sequence' ? 'active' : ''}" ${view === 'sequence' ? 'aria-current="page"' : ''}>顺序刷题</button><button data-action="wrong-list" class="tab ${view !== 'sequence' ? 'active' : ''}" ${view !== 'sequence' ? 'aria-current="page"' : ''}>错题集 <span>${stats.wrongCount}</span></button><span class="progress-summary">已答 ${stats.answered} / ${bank.length}</span></nav>
+  const completed = stats.answered + stats.skipped;
+  return `<header class="page-header"><div><span class="page-eyebrow">每天一点，稳步掌握</span><h1>ACP 顺序刷题</h1></div>${btn('重新开始', 'ask-restart', '', 'toolbar-button')}</header>
+    <nav class="tabs" aria-label="刷题模式"><button data-action="sequence" class="tab ${view === 'sequence' ? 'active' : ''}" ${view === 'sequence' ? 'aria-current="page"' : ''}>顺序刷题</button><button data-action="wrong-list" class="tab ${view !== 'sequence' ? 'active' : ''}" ${view !== 'sequence' ? 'aria-current="page"' : ''}>错题集 <span>${stats.wrongCount}</span></button><span class="progress-summary">本轮进度 ${completed} / ${bank.length}</span></nav>
+    <section class="study-progress" aria-label="本轮学习进度"><div class="progress-track" role="progressbar" aria-label="已完成题目" aria-valuemin="0" aria-valuemax="${bank.length}" aria-valuenow="${completed}"><span style="width:${completed / bank.length * 100}%"></span></div><div class="progress-stats"><span>已答 <strong>${stats.answered}</strong></span><span class="green">答对 ${stats.correct}</span><span class="red">答错 ${stats.incorrect}</span>${stats.skipped ? `<span>缺图未计分 ${stats.skipped}</span>` : ''}<span class="progress-rule">提交后锁定答案</span></div></section>
     <div id="storage-warning" class="notice warning" role="alert" ${storageError ? '' : 'hidden'}>${esc(storageError)}</div>
     <div id="note-storage-warning" class="notice warning" role="alert" ${noteStorageError ? '' : 'hidden'}><span data-note-warning-text>${esc(noteStorageError)}</span> ${btn('下载旧笔记并重建', 'recover-notes', '', 'sm', blockedNoteRaw === null ? 'hidden' : '')}</div>`;
 }
@@ -170,12 +173,26 @@ function header() {
 function questionMap() {
   const active = currentQuestion()?.id;
   return `<aside class="map-sidebar" aria-label="题库地图"><details id="question-map" class="question-map" ${mapOpen ? 'open' : ''}><summary>题库地图</summary>
-    <div class="map-legend"><span><i class="map-dot unanswered"></i>未答</span><span><i class="map-dot correct"></i>正确 ✓</span><span><i class="map-dot wrong"></i>错误 ×</span></div>
-    <div class="map-grid" role="group" aria-label="全部题号与答题状态">${bank.map((q, index) => {
+    <div class="map-controls"><label class="map-jump-label">跳至题号<div class="map-jump"><input id="jump-number" type="number" min="1" max="${bank.length}" inputmode="numeric" placeholder="1–${bank.length}" aria-label="跳转题号">${btn('前往', 'jump-number', '', 'sm')}</div></label><label class="map-range-label">题号范围<select id="map-range"><option value="all" ${mapRange === 'all' ? 'selected' : ''}>全部题目</option>${Array.from({ length: Math.ceil(bank.length / 100) }, (_, i) => `<option value="${i}" ${mapRange === String(i) ? 'selected' : ''}>${i * 100 + 1}–${Math.min((i + 1) * 100, bank.length)} 题</option>`).join('')}</select></label></div>
+    <div class="map-filters" role="group" aria-label="按作答状态筛选">${[['all', '全部'], ['unanswered', '未答'], ['wrong', '答错']].map(([value, label]) => `<button data-action="map-filter" data-value="${value}" aria-pressed="${mapFilter === value}">${label}</button>`).join('')}</div>
+    <div class="map-legend"><span><i class="map-type single" aria-hidden="true"></i>单选</span><span><i class="map-type multiple" aria-hidden="true"></i>多选</span><span class="green">✓ 对</span><span class="red">× 错</span></div>
+    <div class="map-grid" role="group" aria-label="题号与答题状态">${mapNumbers(active)}</div><p class="map-hint">提交当前题后可向后跳转</p></details></aside>`;
+}
+
+function mapNumbers(active) {
+  return bank.map((q, index) => {
       const status = questionStatus(state, q.id), current = q.id === active;
+      if (mapFilter !== 'all' && status !== mapFilter) return '';
+      if (mapRange !== 'all' && Math.floor(index / 100) !== Number(mapRange)) return '';
       const type = q.type === 'multiple' ? '多选' : '单选';
-      return `<button class="map-number ${status} ${current ? 'current' : ''}" data-action="jump-question" data-value="${index}" data-question-type="${q.type}" ${current ? 'aria-current="step"' : ''} aria-label="第 ${q.number} 题，${type}，${statusText[status]}${current ? '，当前题目' : ''}" title="第 ${q.number} 题 · ${type} · ${statusText[status]}"><span>${q.number}</span><span class="map-type" aria-hidden="true">${q.type === 'multiple' ? '多' : '单'}</span><small class="map-result" aria-hidden="true">${status === 'correct' ? '✓' : status === 'wrong' ? '×' : ''}</small></button>`;
-    }).join('')}</div></details></aside>`;
+      return `<button class="map-number ${status} ${current ? 'current' : ''}" data-action="jump-question" data-value="${index}" data-question-type="${q.type}" ${current ? 'aria-current="step"' : ''} aria-label="第 ${q.number} 题，${type}，${statusText[status]}${current ? '，当前题目' : ''}" title="第 ${q.number} 题 · ${type} · ${statusText[status]}"><span>${q.number}</span><i class="map-type ${q.type}" aria-hidden="true"></i><small class="map-result" aria-hidden="true">${status === 'correct' ? '✓' : status === 'wrong' ? '×' : status === 'skipped' ? '–' : ''}</small></button>`;
+    }).join('') || '<p class="map-empty">此范围暂无符合条件的题目</p>';
+}
+
+function refreshMap() {
+  document.querySelector('.map-grid').innerHTML = mapNumbers(currentQuestion()?.id);
+  document.querySelectorAll('[data-action="map-filter"]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.value === mapFilter)));
+  revealMapCurrent();
 }
 
 function revealMapCurrent() {
@@ -194,8 +211,7 @@ function render({ revealCurrent = false, collapseMap = false } = {}) {
   const mapScroll = document.querySelector('.map-grid')?.scrollTop || 0;
   if (collapseMap) mapOpen = false;
   else if (existing) mapOpen = existing.open;
-  const stats = progressStats(state);
-  app.innerHTML = `<div class="page">${header()}<div class="study-layout"><main id="main" tabindex="-1">${view === 'wrong-list' ? wrongList() : questionView(currentQuestion())}</main>${questionMap()}</div><footer class="page-footer"><span class="green">答对 ${stats.correct}</span><span class="red">答错 ${stats.incorrect}</span></footer></div>`;
+  app.innerHTML = `<div class="page">${header()}<div class="study-layout"><main id="main" tabindex="-1">${view === 'wrong-list' ? wrongList() : questionView(currentQuestion())}</main>${questionMap()}</div><footer class="page-footer">进度与笔记自动保存在当前浏览器</footer></div>`;
   document.querySelector('.map-grid').scrollTop = mapScroll;
   if (revealCurrent) revealMapCurrent();
   const field = document.querySelector('#note-input');
@@ -208,32 +224,35 @@ function render({ revealCurrent = false, collapseMap = false } = {}) {
 function questionView(q) {
   if (!q) return '<section class="card empty"><h2>错题已全部移出</h2><p>可以返回顺序刷题继续学习。</p></section>';
   const record = state.answers[q.id], status = questionStatus(state, q.id);
-  const show = Boolean((record && !retry.has(q.id)) || revealed.has(q.id));
-  const selected = retry.has(q.id) ? state.drafts[q.id] || [] : record?.selected || state.drafts[q.id] || [];
+  const show = canAdvance(state, q);
+  const selected = record?.selected || state.drafts[q.id] || [];
   const wrongs = wrongQuestions(), index = view === 'review' ? wrongs.findIndex(x => x.id === q.id) : state.position;
   const total = view === 'review' ? wrongs.length : bank.length;
   return `${view === 'review' ? `<div class="review-heading">${btn('返回错题集', 'wrong-list', '', 'text-button')}<span>错题复习 ${index + 1} / ${total}</span></div>` : ''}
-    <section class="card question-card"><div class="question-meta"><div class="question-labels"><span class="question-number">第 ${q.number} 题 <span class="subtle">/ ${bank.length}</span></span><span class="tag">${q.type === 'multiple' ? '多选' : '单选'}</span>${record ? `<span class="status ${status}">${statusText[status]}</span>` : ''}<span class="note-count" data-question-note-count ${countNotes(notes, q.id) ? '' : 'hidden'}>笔记 ${countNotes(notes, q.id)}</span></div>${btn(state.wrong[q.id] ? '移出错题集' : '加入错题集', 'toggle-wrong', q.id, `collection-button ${state.wrong[q.id] ? 'saved' : ''}`)}</div>
+    <section class="card question-card"><div class="question-meta"><div class="question-labels"><span class="question-number">第 ${q.number} 题 <span class="subtle">/ ${bank.length}</span></span><span class="tag">${q.type === 'multiple' ? '多选' : '单选'}</span>${show ? `<span class="status ${status}">${statusText[status]}</span>` : ''}<span class="note-count" data-question-note-count ${countNotes(notes, q.id) ? '' : 'hidden'}>笔记 ${countNotes(notes, q.id)}</span></div>${btn(state.wrong[q.id] ? '移出错题集' : '加入错题集', 'toggle-wrong', q.id, `collection-button ${state.wrong[q.id] ? 'saved' : ''}`)}</div>
     <h2 class="question-stem">${esc(q.stem)}</h2>
-    ${q.missingImage ? '<p class="notice warning">这道题缺少原题图片，暂不计分。可以查看讲解或直接继续下一题。</p>' : ''}
+    ${q.missingImage ? '<p class="notice warning">这道题缺少原题图片，暂不计分。确认缺图后可查看讲解并继续。</p>' : ''}
+    ${show ? resultSummary(q, record, selected) : `<p class="answer-hint">${q.type === 'multiple' ? '请选择所有符合题意的选项' : '请选择一个最符合题意的选项'}<span>提交后本轮不可修改</span></p>`}
     <div class="options" role="group" aria-label="选择答案">${q.options.map(o => {
       const checked = selected.includes(o.key), right = show && q.answer.includes(o.key), wrong = show && checked && !right;
-      return `<div class="option-shell ${checked ? 'selected' : ''} ${right ? 'right' : ''} ${wrong ? 'incorrect' : ''}"><div class="option-line"><label class="option"><input type="${q.type === 'single' ? 'radio' : 'checkbox'}" name="answer" value="${esc(o.key)}" ${checked ? 'checked' : ''} ${show || q.missingImage ? 'disabled' : ''}><span class="option-key">${esc(o.key)}</span><span class="option-text">${esc(o.text)}</span>${right ? '<span class="option-mark" aria-label="正确选项">✓</span>' : wrong ? '<span class="option-mark" aria-label="错误选项">×</span>' : ''}</label>${show ? noteButton(q, o.key) : ''}</div>${show ? optionNoteHTML(q, o.key) : ''}</div>`;
+      return `<div class="option-shell ${show ? 'locked' : ''} ${checked ? 'selected' : ''} ${right ? 'right' : ''} ${wrong ? 'incorrect' : ''}"><div class="option-line"><label class="option"><input type="${q.type === 'single' ? 'radio' : 'checkbox'}" name="answer" value="${esc(o.key)}" ${checked ? 'checked' : ''} ${show || q.missingImage ? 'disabled' : ''}><span class="option-key">${esc(o.key)}</span><span class="option-text">${esc(o.text)}</span>${right ? '<span class="option-mark" aria-label="题库正确选项">✓</span>' : wrong ? '<span class="option-mark" aria-label="错误选项">×</span>' : ''}</label>${show || getNote(notes, q.id, o.key).trim() ? noteButton(q, o.key) : ''}</div>${optionNoteHTML(q, o.key)}</div>`;
     }).join('')}</div>
-    <div class="question-actions">${btn('上一题', 'step', -1, '', index <= 0 ? 'disabled' : '')}<div class="actions-right">${show ? btn('重新作答', 'retry', q.id) : q.missingImage ? btn('查看讲解', 'reveal', q.id) : btn('提交答案', 'submit', '', 'primary')}${btn(index >= total - 1 ? '已经是最后一题' : '下一题', 'step', 1, show ? 'primary' : '', index >= total - 1 ? 'disabled' : '')}</div></div>
-    ${show ? explanation(q, record, selected) : ''}</section>`;
+    <div class="question-actions" role="group" aria-label="答题操作">${btn('上一题', 'step', -1, '', index <= 0 ? 'disabled' : '')}<div class="actions-right">${!show ? q.missingImage ? btn('确认缺图', 'confirm-missing', q.id, 'primary') : btn('提交答案', 'submit', '', 'primary', selected.length ? '' : 'disabled') : '<span class="locked-hint">本题已锁定</span>'}${btn(index >= total - 1 ? '已到最后一题' : '下一题', 'step', 1, show ? 'primary' : '', !show || index >= total - 1 ? 'disabled' : '')}</div></div>
+    ${show ? explanation(q, record) : ''}${wholeQuestionNote(q)}</section>`;
 }
 
-function explanation(q, record, selected) {
-  const answered = record && !q.missingImage;
+function resultSummary(q, record, selected) {
+  return `<div class="result-title ${!record ? 'unscored' : record.correct ? 'correct' : 'wrong'}" id="answer-result" tabindex="-1"><div><h3>${!record ? '缺图题 · 本题不计分' : record.correct ? '✓ 回答正确' : '× 回答错误'}</h3><p>${record ? `你的答案 <strong>${selected.join('、')}</strong><span class="result-separator">/</span>` : ''}题库答案 <strong>${q.answer.join('、')}</strong></p></div><span>${record ? '重新开始后可再次作答' : '仅供参考'}</span></div>`;
+}
+
+function explanation(q, record) {
   const content = teachingData.questions[q.id];
   const reference = teachingData.references[content.reference];
-  return `<section class="explanation" id="explanation"><div class="result-title ${answered && !record.correct ? 'red' : 'green'}"><h3>${!answered ? '本题参考答案' : record.correct ? '回答正确' : '回答错误'}</h3><span>${answered ? `你的答案 <strong>${selected.join('、')}</strong><span class="result-separator">/</span>` : ''}题库答案 <strong>${q.answer.join('、')}</strong></span></div>
-    ${wholeQuestionNote(q)}
-    <section class="answer-analysis"><h3>解析</h3><p class="analysis-summary">${esc(content.summary)}</p>
+  return `<section class="explanation" id="explanation">
+    <section class="answer-analysis"><h3><span class="section-index">01</span>解析</h3><p class="analysis-summary">${esc(content.summary)}</p>
     ${content.optionNotes.length ? `<ul class="option-analysis">${content.optionNotes.map(note => `<li><span class="analysis-key ${note.chosen ? 'chosen' : ''}">${esc(note.key)} · ${note.chosen ? '应选' : '不选'}</span><p>${esc(note.text)}</p></li>`).join('')}</ul>` : ''}
     <details class="course-reference"><summary>课程依据</summary><p>${esc(reference.title.replace(/^[\d_]+/, '').replace(/_/g, ' '))}</p></details></section>
-    <section class="concept-intro"><h3>概念简介</h3><dl>${content.conceptIds.map(id => { const concept = teachingData.glossary[id]; return `<div class="concept-entry"><dt>${esc(concept.term)}</dt><dd>${esc(concept.definition)}</dd></div>`; }).join('')}</dl></section>
+    <section class="concept-intro"><h3><span class="section-index">02</span>概念简介 <span class="concept-count">${content.conceptIds.length} 个概念</span></h3><dl>${content.conceptIds.map(id => { const concept = teachingData.glossary[id]; return `<div class="concept-entry"><dt>${esc(concept.term)}</dt><dd>${esc(concept.definition)}</dd></div>`; }).join('')}</dl></section>
     <div class="reading-actions">${view === 'review' && record?.correct && state.wrong[q.id] ? btn('已掌握，移出错题集', 'toggle-wrong', q.id) : ''}${btn('下一题', 'step', 1, 'primary', (view === 'review' ? wrongQuestions().findIndex(x => x.id === q.id) >= wrongQuestions().length - 1 : state.position >= bank.length - 1) ? 'disabled' : '')}</div></section>`;
 }
 
@@ -247,23 +266,48 @@ function wrongList() {
 
 function beginReview(id) {
   const q = bank.find(q => q.id === id); if (!q) return;
+  if (!canOpenQuestion(q)) return;
   view = 'review'; reviewId = id;
-  retry.add(id); revealed.delete(id); state.drafts[id] = [];
-  state.updatedAt = Date.now(); save(); render({ revealCurrent: true }); window.scrollTo(0, 0);
+  showMapQuestion(q);
+  render({ revealCurrent: true }); window.scrollTo(0, 0);
 }
 
 function step(delta) {
+  if (delta > 0 && !canAdvance(state, currentQuestion())) { toast('请先提交当前题；缺图题请先确认缺图。'); return; }
   if (view === 'review') {
     const list = wrongQuestions(), index = list.findIndex(q => q.id === reviewId), next = list[index + delta];
     if (next) beginReview(next.id);
   } else {
     const index = Math.max(0, Math.min(bank.length - 1, state.position + delta));
-    jumpToQuestion(state, index, bank.length); save(); render({ revealCurrent: true }); window.scrollTo(0, 0);
+    navigateToQuestion(index);
   }
 }
 
+function showMapQuestion(q) {
+  if (mapFilter !== 'all' && questionStatus(state, q.id) !== mapFilter) mapFilter = 'all';
+  if (mapRange !== 'all') mapRange = String(Math.floor((q.number - 1) / 100));
+}
+
+function canOpenQuestion(target) {
+  const current = currentQuestion();
+  if (current && target.number > current.number && !canAdvance(state, current)) {
+    toast(`请先提交第 ${current.number} 题，再向后跳转。`); return false;
+  }
+  return true;
+}
+
+function navigateToQuestion(position) {
+  const target = bank[position];
+  if (!target || !canOpenQuestion(target)) return;
+  if (!jumpToQuestion(state, position, bank.length)) return;
+  view = 'sequence'; showMapQuestion(target); save();
+  render({ revealCurrent: true, collapseMap: window.matchMedia('(max-width: 960px)').matches });
+  window.scrollTo(0, 0);
+  document.querySelector('#main')?.focus({ preventScroll: true });
+}
+
 function restart() {
-  state = restartProgress(state); retry.clear(); revealed.clear();
+  state = restartProgress(state); mapFilter = 'all'; mapRange = 'all';
   view = 'sequence'; modal.close(); save(); render({ revealCurrent: true }); window.scrollTo(0, 0);
 }
 
@@ -304,13 +348,24 @@ document.addEventListener('click', event => {
       const added = toggleWrong(state, value);
       if (view === 'review' && !added && reviewId === value) {
         const remaining = wrongQuestions();
-        if (remaining.length) { reviewId = remaining[Math.min(index, remaining.length - 1)].id; retry.add(reviewId); revealed.delete(reviewId); state.drafts[reviewId] = []; }
+        if (remaining.length && canAdvance(state, currentQuestion())) { reviewId = remaining[Math.min(index, remaining.length - 1)].id; showMapQuestion(currentQuestion()); }
         else view = 'wrong-list';
       }
       save(); render(); toast(added ? '已加入错题集' : '已移出错题集'); break;
     }
-    case 'retry': retry.add(value); revealed.delete(value); state.drafts[value] = []; state.updatedAt = Date.now(); save(); render(); break;
-    case 'reveal': revealed.add(value); render(); break;
+    case 'confirm-missing': {
+      const q = currentQuestion(); if (!q?.missingImage) break;
+      confirmMissingImage(state, q); save(); render();
+      document.querySelector('#answer-result')?.focus({ preventScroll: true });
+      break;
+    }
+    case 'map-filter': mapFilter = value; refreshMap(); break;
+    case 'jump-number': {
+      const input = document.querySelector('#jump-number');
+      const number = Number(input.value);
+      if (!Number.isInteger(number) || number < 1 || number > bank.length) { toast(`请输入 1–${bank.length} 之间的题号`); input.focus(); break; }
+      navigateToQuestion(number - 1); break;
+    }
     case 'step': step(Number(value)); break;
     case 'note-edit': {
       const q = currentQuestion(); if (!q || (value !== 'question' && !q.options.some(option => option.key === value))) break;
@@ -353,21 +408,17 @@ document.addEventListener('click', event => {
       modal.close(); render(); break;
     }
     case 'jump-question': {
-      const position = Number(value);
-      if (!jumpToQuestion(state, position, bank.length)) break;
-      view = 'sequence'; save();
-      render({ revealCurrent: true, collapseMap: window.matchMedia('(max-width: 960px)').matches });
-      window.scrollTo(0, 0);
-      document.querySelector('#main')?.focus({ preventScroll: true });
-      break;
+      navigateToQuestion(Number(value)); break;
     }
     case 'submit': {
       const q = currentQuestion(); if (!q) break;
-      if (state.answers[q.id] && !retry.has(q.id)) break;
+      if (state.answers[q.id]) break;
       try {
         const record = submitAnswer(state, q, state.drafts[q.id] || []);
-        retry.delete(q.id); revealed.delete(q.id); save(); render();
-        document.querySelector('#explanation')?.scrollIntoView({ behavior: 'auto', block: 'start' });
+        save(); render();
+        const result = document.querySelector('#answer-result');
+        result?.focus({ preventScroll: true });
+        result?.scrollIntoView({ behavior: 'auto', block: 'nearest' });
         if (!record.correct) toast('已自动收录到错题集');
       } catch (error) { toast(error.message); }
       break;
@@ -378,13 +429,22 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('change', event => {
+  if (event.target.id === 'map-range') { mapRange = event.target.value; refreshMap(); return; }
   if (event.target.name !== 'answer' || stale) return;
   const q = currentQuestion();
-  if (!q || q.missingImage || (state.answers[q.id] && !retry.has(q.id))) return;
+  if (!q || q.missingImage || state.answers[q.id]) return;
   state.drafts[q.id] = [...document.querySelectorAll('input[name="answer"]:checked')].map(input => input.value);
   state.updatedAt = Date.now();
   document.querySelectorAll('.option-shell').forEach(option => option.classList.toggle('selected', option.querySelector('input').checked));
+  document.querySelector('[data-action="submit"]').disabled = !state.drafts[q.id].length;
   save();
+});
+
+document.addEventListener('keydown', event => {
+  if (event.target.id === 'jump-number' && event.key === 'Enter') {
+    event.preventDefault();
+    document.querySelector('[data-action="jump-number"]').click();
+  }
 });
 
 document.addEventListener('input', event => {

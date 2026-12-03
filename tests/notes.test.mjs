@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { emptyState, submitAnswer, restartProgress, restoreState } from '../core.mjs';
+import { emptyState, submitAnswer, toggleWrong, jumpToQuestion, restartProgress, restoreState } from '../core.mjs';
 import { NOTES_STORAGE_KEY, NOTE_LIMIT, emptyNotesStore, getNote, countNotes, setNote, restoreNotesStore, mergeNotesStores } from '../notes.mjs';
 
 const bank = JSON.parse(await readFile(new URL('../data/questions.json', import.meta.url)));
@@ -30,15 +30,17 @@ test('笔记缓存往返保留原文、换行和特殊字符，旧进度无需�
   assert.equal(NOTES_STORAGE_KEY, 'acp-study:notes:v1');
 });
 
-test('重做与重新开始只改变作答，不修改或清空笔记', () => {
+test('提交、切题、错题管理、重新开始和新一轮作答都不改变长期笔记', () => {
   const notes = emptyNotesStore(), state = emptyState();
   setNote(notes, q, 'question', '这条笔记要跨轮次保留', now);
   setNote(notes, q, 'D', '标记干扰项', now);
   const before = JSON.stringify(notes);
   submitAnswer(state, q, ['B'], now);
-  submitAnswer(state, q, q.answer, now + 1);
+  toggleWrong(state, q.id, now + 1);
+  jumpToQuestion(state, 1, bank.length, now + 1);
   const restarted = restartProgress(state, now + 2);
   assert.deepEqual(restarted.answers, {});
+  submitAnswer(restarted, q, q.answer, now + 3);
   assert.equal(JSON.stringify(notes), before);
   assert.equal(getNote(restoreNotesStore(JSON.parse(before), bank), q.id, 'D'), '标记干扰项');
 });
