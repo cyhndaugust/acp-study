@@ -202,20 +202,31 @@ function header() {
 
 function questionMap() {
   const active = currentQuestion()?.id;
+  const variantCount = bank.filter(isVariantQuestion).length;
+  const filters = [['all', '全部'], ['unanswered', '未答'], ['wrong', '答错'], ...(variantCount ? [['variant', '差异题']] : [])];
   return `<aside class="map-sidebar" aria-label="题库地图"><details id="question-map" class="question-map" ${mapOpen ? 'open' : ''}><summary>题库地图</summary>
     <div class="map-controls"><label class="map-jump-label">跳至题号<div class="map-jump"><input id="jump-number" type="number" min="1" max="${bank.length}" inputmode="numeric" placeholder="1–${bank.length}" aria-label="跳转题号">${btn('前往', 'jump-number', '', 'sm')}</div></label><label class="map-range-label">题号范围<select id="map-range"><option value="all" ${mapRange === 'all' ? 'selected' : ''}>全部题目</option>${Array.from({ length: Math.ceil(bank.length / 100) }, (_, i) => `<option value="${i}" ${mapRange === String(i) ? 'selected' : ''}>${i * 100 + 1}–${Math.min((i + 1) * 100, bank.length)} 题</option>`).join('')}</select></label></div>
-    <div class="map-filters" role="group" aria-label="按作答状态筛选">${[['all', '全部'], ['unanswered', '未答'], ['wrong', '答错']].map(([value, label]) => `<button data-action="map-filter" data-value="${value}" aria-pressed="${mapFilter === value}">${label}</button>`).join('')}</div>
-    <div class="map-legend"><span><i class="map-type single" aria-hidden="true"></i>单选</span><span><i class="map-type multiple" aria-hidden="true"></i>多选</span><span class="green">✓ 对</span><span class="red">× 错</span></div>
-    <div class="map-grid" role="group" aria-label="题号与答题状态">${mapNumbers(active)}</div><p class="map-hint">地图可自由选题；下一题需先提交</p></details></aside>`;
+    <div class="map-filters" role="group" aria-label="题目筛选">${filters.map(([value, label]) => `<button data-action="map-filter" data-value="${value}" aria-pressed="${mapFilter === value}">${label}</button>`).join('')}</div>
+    <div class="map-legend"><span><i class="map-type single" aria-hidden="true"></i>单选</span><span><i class="map-type multiple" aria-hidden="true"></i>多选</span><span class="green">✓ 对</span><span class="red">× 错</span>${variantCount ? `<span class="map-variant-legend"><i aria-hidden="true">◆</i>差异题 ${variantCount}</span>` : ''}</div>
+    <div class="map-grid" role="group" aria-label="题号与答题状态">${mapNumbers(active)}</div><p class="map-hint">${variantCount ? '◆ 与 1396 题库不完全一致。' : ''}地图可自由选题；下一题需先提交</p></details></aside>`;
+}
+
+function isVariantQuestion(q) {
+  return q.comparison?.match === 'reviewed-variant';
+}
+
+function matchesMapFilter(q) {
+  return mapFilter === 'all' || (mapFilter === 'variant' ? isVariantQuestion(q) : questionStatus(state, q.id) === mapFilter);
 }
 
 function mapNumbers(active) {
   return bank.map((q, index) => {
       const status = questionStatus(state, q.id), current = q.id === active;
-      if (mapFilter !== 'all' && status !== mapFilter) return '';
+      if (!matchesMapFilter(q)) return '';
       if (mapRange !== 'all' && Math.floor(index / 100) !== Number(mapRange)) return '';
       const type = q.type === 'multiple' ? '多选' : '单选';
-      return `<button class="map-number ${status} ${current ? 'current' : ''}" data-action="jump-question" data-value="${index}" data-question-type="${q.type}" ${current ? 'aria-current="step"' : ''} aria-label="第 ${q.number} 题，${type}，${statusText[status]}${current ? '，当前题目' : ''}" title="第 ${q.number} 题 · ${type} · ${statusText[status]}"><span>${q.number}</span><i class="map-type ${q.type}" aria-hidden="true"></i><small class="map-result" aria-hidden="true">${status === 'correct' ? '✓' : status === 'wrong' ? '×' : status === 'skipped' ? '–' : ''}</small></button>`;
+      const variant = isVariantQuestion(q), description = variant ? `，差异题，与 1396 题库第 ${q.comparison.originalNumber} 题不完全一致` : '';
+      return `<button class="map-number ${status} ${current ? 'current' : ''} ${variant ? 'variant' : ''}" data-action="jump-question" data-value="${index}" data-question-type="${q.type}" ${current ? 'aria-current="step"' : ''} aria-label="第 ${q.number} 题，${type}，${statusText[status]}${description}${current ? '，当前题目' : ''}" title="第 ${q.number} 题 · ${type} · ${statusText[status]}${description}"><span>${q.number}</span>${variant ? '<i class="map-variant-marker" aria-hidden="true">◆</i>' : ''}<i class="map-type ${q.type}" aria-hidden="true"></i><small class="map-result" aria-hidden="true">${status === 'correct' ? '✓' : status === 'wrong' ? '×' : status === 'skipped' ? '–' : ''}</small></button>`;
     }).join('') || '<p class="map-empty">此范围暂无符合条件的题目</p>';
 }
 
@@ -341,7 +352,7 @@ function step(delta) {
 }
 
 function showMapQuestion(q) {
-  if (mapFilter !== 'all' && questionStatus(state, q.id) !== mapFilter) mapFilter = 'all';
+  if (!matchesMapFilter(q)) mapFilter = 'all';
   if (mapRange !== 'all') mapRange = String(Math.floor((q.number - 1) / 100));
 }
 

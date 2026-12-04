@@ -109,10 +109,28 @@ test('即使两库题目 ID 相同，进度、草稿、错题、缺图及笔记�
 
 test('加载验证失败会拒绝残缺题库，后续仍可重新加载完整题库', async () => {
   const definition = QUESTION_BANKS[1];
-  const fetcher = async url => ({ ok: true, json: async () => structuredClone(url === definition.questions ? bank : teaching) });
+  const fetcher = async url => ({ ok: true, json: async () => structuredClone(url === definition.questions ? bank : url === definition.comparison ? report : teaching) });
   await assert.rejects(() => loadQuestionBank(definition, async () => ({ ok: false })), /无法读取/);
   await assert.rejects(() => loadQuestionBank(definition, async url => ({ ok: true, json: async () => url === definition.questions ? bank : { ...teaching, questions: {} } })), /不完整/);
   const loaded = await loadQuestionBank(definition, fetcher);
   assert.equal(loaded.questions.length, 701);
   assert.ok(loaded.teaching.questions[bank[0].id]);
+});
+
+test('701差异标记来自逐题对照映射，原题库不附加标记，对照过期或重复时拒绝加载', async () => {
+  const definition = QUESTION_BANKS[1];
+  const fetcher = comparison => async url => ({ ok: true, json: async () => structuredClone(url === definition.questions ? bank : url === definition.comparison ? comparison : teaching) });
+  const loaded = await loadQuestionBank(definition, fetcher(report));
+  const variants = loaded.questions.filter(q => q.comparison?.match === 'reviewed-variant');
+  assert.deepEqual(variants.map(q => q.number), [1, 189, 197, 264, 387, 411, 426, 429]);
+  assert.deepEqual(variants.map(q => q.comparison.originalNumber), [1, 119, 148, 8, 435, 805, 363, 131]);
+  assert.equal(loaded.questions.filter(q => q.comparison.match === 'exact').length, 693);
+  assert.equal(bank.some(q => q.comparison), false);
+  await assert.rejects(() => loadQuestionBank(definition, fetcher({ ...report, questionSha256: 'outdated' })), /对照数据不匹配/);
+  await assert.rejects(() => loadQuestionBank(definition, fetcher({ ...report, mappings: report.mappings.map((mapping, i) => i === 0 ? report.mappings[1] : mapping) })), /重复题目/);
+  await assert.rejects(() => loadQuestionBank(definition, fetcher({ ...report, mappings: report.mappings.map((mapping, i) => i === 0 ? { ...mapping, number: 999 } : mapping) })), /对照数据不完整/);
+  const originalTeaching = JSON.parse(await read('data/explanations.json'));
+  const previous = QUESTION_BANKS[0];
+  const previousLoaded = await loadQuestionBank(previous, async url => ({ ok: true, json: async () => structuredClone(url === previous.questions ? original : originalTeaching) }));
+  assert.equal(previousLoaded.questions.some(q => q.comparison), false);
 });
