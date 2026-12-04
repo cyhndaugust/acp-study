@@ -234,7 +234,7 @@
       "把查询与文档向量交给相似度函数并得到 scores，完成比较。",
       "打印已有分数只负责展示，不负责计算。"
     ],
-    "issue": "原图缺失且选项含拼写转写错误；按 cosine_similarity(query_embedding, doc_embeddings) 的语义解释，不能保证题面字符串可直接执行。",
+    "issue": "图中用于比较的是 cosine_similarity(query_embedding, doc_embeddings)。题面选项存在拼写转写问题；本题判断语句功能，不代表截图代码无需调整即可直接运行。",
     "evidence": [
       "review551:cosine-signature"
     ]
@@ -277,7 +277,7 @@
     ]
   },
   "572": {
-    "summary": "状态码校验检查接口请求是否成功，不负责判断答案的业务正确性。",
+    "summary": "图中 verify_status_code 检查 res.status_code != HTTPStatus.OK；失败时打印响应并退出，因此它校验返回状态是否为 200。",
     "concepts": [
       "api",
       "python"
@@ -290,7 +290,7 @@
       "创建助手是否成功可借状态检查，但不是此函数限定的唯一业务用途。",
       "创建会话同样只是可能的调用场景，不是通用状态函数的定义。"
     ],
-    "issue": "代码图片缺失；上述解释依据可见函数名与选项，实际是否只接受 200 还需看接口约定，部分接口也会返回其它成功状态。"
+    "issue": "这是该示例明确采用的成功状态判断，不代表所有 API 都只能返回 200，也不校验回答内容的业务正确性。"
   },
   "573": {
     "summary": "模板要把问题和证据放在同一次调用的清楚结构中。",
@@ -342,7 +342,7 @@
       "提供存储位置与各存储组件，是加载持久化索引所需上下文。",
       "查询需索引和 QueryEngine，它不直接生成问答。"
     ],
-    "issue": "原图缺失；按课程 StorageContext.from_defaults(persist_dir=...) 与 load_index_from_storage 的组合解释。"
+    "issue": "图中先用 StorageContext.from_defaults(persist_dir=PERSIST_DIR) 提供存储配置，再由 load_index_from_storage(storage_context) 加载索引；不要把上下文对象等同于完整加载操作。"
   },
   "577": {
     "summary": "分隔符的关键是边界清楚，不能把某种符号当成绝对禁用。",
@@ -369,7 +369,7 @@
       "query 主要提交当前问题，本例不是在这里传该配置。",
       "打印流只显示结果，不能改变已经完成的检索数量。"
     ],
-    "issue": "图片缺失且参数转写有空格拼写问题，实际写法为 index.as_query_engine(similarity_top_k=数量)。"
+    "issue": "图中创建查询引擎时只传了 streaming=True。修改召回条数应在同一 as_query_engine 调用加入 similarity_top_k=数量；题面选项有参数转写问题。"
   },
   "579": {
     "summary": "加载得到 Document，再切成 Node，建索引后才配置 QueryEngine。",
@@ -410,17 +410,17 @@
     ]
   },
   "582": {
-    "summary": "文本语义向量需要嵌入模型，任意数字编码不能替代。",
+    "summary": "图中 B 不仅导入 SentenceTransformer，还初始化模型并调用 model.encode(text)，符合用嵌入模型把文本转换为向量的方向。",
     "concepts": [
       "embedding"
     ],
     "notes": [
-      "导入 NumPy 只提供数组计算，没有语义编码模型。",
-      "SentenceTransformer 可加载文本嵌入模型并调用 encode。",
-      "哈希只提供标识，哈希接近不表示文本语义接近。",
-      "文字长度是一个粗数值，不能表示内容语义。"
+      "图中 A 的 np.random.rand(100) 生成随机向量，同一文本的结果也可能变化，不反映文本语义。",
+      "图中 B 初始化 SentenceTransformer 并调用 model.encode(text)，是四项中使用模型生成文本向量的方案。",
+      "图中 C 返回 SHA-256 哈希值，用于标识内容，哈希接近不表示文本语义接近。",
+      "图中 D 只返回文字长度，不同内容可以具有相同长度，不能表示文本语义。"
     ],
-    "issue": "图片缺失；B 只是导入类，完整实现还需加载模型并对文本调用 encode，不能把 import 当成向量化已完成。"
+    "issue": "图中 A 返回随机数，C 返回哈希，D 返回文本长度，均不能替代语义嵌入。实际应用应选择适合任务的嵌入模型。"
   },
   "583": {
     "summary": "node_postprocessors 在初次召回之后处理候选节点。",
@@ -693,7 +693,7 @@
     ]
   },
   "604": {
-    "summary": "新增意图要同时更新分类说明与程序分支，不能只加测试输入。",
+    "summary": "图中 get_purpose 把意图类别直接写在 prompt_template 的任务要求中。新增“入职流程”至少要更新这个列表，后续若按类别分支处理也要同步。",
     "concepts": [
       "intent",
       "prompt"
@@ -704,7 +704,7 @@
       "提示中增加类别定义，并同步路由逻辑，才能完整接入。",
       "只改输出样式不说明新类别含义，也不实现处理。"
     ],
-    "issue": "原图缺失；按题面可见 prompt_template 与 get_purpose 职责分析，具体函数拼写和分支仍应以源码为准。"
+    "issue": "图中的函数名为 invoke_llm，题面有转写差异；新增输入样例或只改调用函数，都不会自动补充意图类别。"
   },
   "605": {
     "summary": "不安全结果要拦截或降级，不能未经处理直接对用户展示。",
@@ -782,21 +782,21 @@
       "message 在候选对象内，不直接挂在响应顶层。",
       "choices 是列表，不直接有 content 属性。"
     ],
-    "issue": "原图缺失，B 文字少了一个点号；按正确字段路径解释，而非确认题面拼写可运行。"
+    "issue": "图中实际使用 completion.choices[0].message.content。选项 B 的文字缺少点号且有转写错误，应按图中的完整字段路径理解。"
   },
   "612": {
-    "summary": "要看是否已有 thread_id，以及运行接口是否启用 stream；这两个条件分别决定是否建会话和是否流式。",
+    "summary": "图中调用 dashscope.Runs.create(thread.id, assistant_id=assistant.id, stream=True)，传入已有 thread.id 且明确启用流式，因此选择 A。",
     "concepts": [
       "assistant",
       "stream"
     ],
     "notes": [
-      "若代码使用已有 thread_id 创建 Run 且启用 stream，此描述成立，是题库给定结论。",
-      "若 stream 为假才是非流式，与题库所指配置不符。",
-      "同时创建 Thread 需另一创建会话或 create-and-run 流程，不能从已有 thread_id 推出。",
-      "既要求创建会话又非流式，对应不同于 A 的两个条件。"
+      "Runs.create 的首个参数是已有 thread.id，且 stream=True，因此是基于已有会话创建流式运行任务。",
+      "图中明确设置 stream=True，与非流式输出的描述不符。",
+      "代码使用已经存在的 thread.id，没有在这段代码中调用创建 Thread 的接口。",
+      "图中既没有创建新 Thread，又启用了流式输出，两个判断条件均与此项不符。"
     ],
-    "issue": "原代码图无法找回，单凭这些选项不能独立证明 A；已给出判断代码所需的两个具体条件，不臆造接口调用。"
+    "issue": ""
   },
   "613": {
     "summary": "事实错误会直接影响健康、权利或知识学习时，更应优先防幻觉；其它系统也并非没有风险。",
@@ -3690,7 +3690,7 @@
       "创建 Thread 负责会话，不是工具输出提交。",
       "等待状态由 Runs.wait 等完成，不能替代执行工具。"
     ],
-    "issue": "原代码图未恢复；依据完整可见同类 query 代码及官方工具输出提交流程解释。"
+    "issue": "原图展示 query 对 forward_and_submit_outputs(run_status) 的调用，没有展开函数体；核心职责结合调用位置与工具输出提交流程理解。"
   },
   "824": {
     "summary": "常见模板先给系统规则，再给用户问题，随后记录模型回复以便续聊。",
@@ -3861,7 +3861,7 @@
       "列消息只是取回已保存消息，不启动新的模型回答。",
       "本地解析数据不与远端模型交互。"
     ],
-    "issue": "给定 B、C、D 按“参与运行交互流程”理解；若严格问直接触发模型计算，D 只是状态查询，题干用词不精确。"
+    "issue": "图中能看到追加消息、创建 Run、wait、提交工具输出和读取结果。给定 B、C、D 按“参与运行交互流程”理解；若严格问直接触发模型计算，D 只是状态查询，题干用词不精确。"
   },
   "836": {
     "summary": "符号要能清楚划出边界、避免与正文冲突，没有唯一万能形式。",

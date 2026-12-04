@@ -9,7 +9,7 @@
   },
   "questions": {
     "completed": 1396,
-    "withQualifications": 221
+    "withQualifications": 219
   },
   "optionCoverage": {
     "total": 5796,
@@ -120,7 +120,7 @@
     },
     {
       "number": 197,
-      "reason": "原图缺失，但官方旧版示例明确 wait 可在 requires_action 返回。题库把 E 也列为正确，若指自动完成工具输出则不成立；本题不应把等待与执行工具混为一谈。"
+      "reason": "图中先调用 Runs.wait，检测 required_action 后另行执行 forward_and_submit_outputs，再次 wait。题库把 E 也列为正确；若指 wait 自动完成工具输出则不成立，等待与执行工具应分开。"
     },
     {
       "number": 200,
@@ -183,12 +183,8 @@
       "reason": "当前题目未附函数体；A/B 按题意接口理解，C/D/E 的实现细节不能仅从函数名称推出。"
     },
     {
-      "number": 318,
-      "reason": "原图与函数体未能恢复，因此不能证明给定 A/B/C 的代码确实执行；这里已解释每项所需操作及默认边界，不虚构图中语句。"
-    },
-    {
       "number": 320,
-      "reason": "原图缺失；“与大语言模型交互”若指助手服务请求可把 C 算入，若指触发模型推理则 wait 不应与 create 等同。题库 A/B/C 用的是较宽表述。"
+      "reason": "图中 Runs.create 发起助手执行，工具输出提交推进后续处理，wait 轮询运行状态。“与大语言模型交互”按服务交互流程理解可含 C；若指直接触发模型推理，wait 不应与 create 等同。"
     },
     {
       "number": 322,
@@ -304,15 +300,15 @@
     },
     {
       "number": 568,
-      "reason": "原图缺失且选项含拼写转写错误；按 cosine_similarity(query_embedding, doc_embeddings) 的语义解释，不能保证题面字符串可直接执行。"
+      "reason": "图中用于比较的是 cosine_similarity(query_embedding, doc_embeddings)。题面选项存在拼写转写问题；本题判断语句功能，不代表截图代码无需调整即可直接运行。"
     },
     {
       "number": 572,
-      "reason": "代码图片缺失；上述解释依据可见函数名与选项，实际是否只接受 200 还需看接口约定，部分接口也会返回其它成功状态。"
+      "reason": "这是该示例明确采用的成功状态判断，不代表所有 API 都只能返回 200，也不校验回答内容的业务正确性。"
     },
     {
       "number": 576,
-      "reason": "原图缺失；按课程 StorageContext.from_defaults(persist_dir=...) 与 load_index_from_storage 的组合解释。"
+      "reason": "图中先用 StorageContext.from_defaults(persist_dir=PERSIST_DIR) 提供存储配置，再由 load_index_from_storage(storage_context) 加载索引；不要把上下文对象等同于完整加载操作。"
     },
     {
       "number": 577,
@@ -320,11 +316,11 @@
     },
     {
       "number": 578,
-      "reason": "图片缺失且参数转写有空格拼写问题，实际写法为 index.as_query_engine(similarity_top_k=数量)。"
+      "reason": "图中创建查询引擎时只传了 streaming=True。修改召回条数应在同一 as_query_engine 调用加入 similarity_top_k=数量；题面选项有参数转写问题。"
     },
     {
       "number": 582,
-      "reason": "图片缺失；B 只是导入类，完整实现还需加载模型并对文本调用 encode，不能把 import 当成向量化已完成。"
+      "reason": "图中 A 返回随机数，C 返回哈希，D 返回文本长度，均不能替代语义嵌入。实际应用应选择适合任务的嵌入模型。"
     },
     {
       "number": 592,
@@ -332,7 +328,7 @@
     },
     {
       "number": 604,
-      "reason": "原图缺失；按题面可见 prompt_template 与 get_purpose 职责分析，具体函数拼写和分支仍应以源码为准。"
+      "reason": "图中的函数名为 invoke_llm，题面有转写差异；新增输入样例或只改调用函数，都不会自动补充意图类别。"
     },
     {
       "number": 607,
@@ -344,11 +340,7 @@
     },
     {
       "number": 611,
-      "reason": "原图缺失，B 文字少了一个点号；按正确字段路径解释，而非确认题面拼写可运行。"
-    },
-    {
-      "number": 612,
-      "reason": "原代码图无法找回，单凭这些选项不能独立证明 A；已给出判断代码所需的两个具体条件，不臆造接口调用。"
+      "reason": "图中实际使用 completion.choices[0].message.content。选项 B 的文字缺少点号且有转写错误，应按图中的完整字段路径理解。"
     },
     {
       "number": 630,
@@ -504,7 +496,7 @@
     },
     {
       "number": 823,
-      "reason": "原代码图未恢复；依据完整可见同类 query 代码及官方工具输出提交流程解释。"
+      "reason": "原图展示 query 对 forward_and_submit_outputs(run_status) 的调用，没有展开函数体；核心职责结合调用位置与工具输出提交流程理解。"
     },
     {
       "number": 824,
@@ -532,7 +524,7 @@
     },
     {
       "number": 835,
-      "reason": "原题图片未收录，图中代码或细节无法还原；下面依据可见题面与相应接口机制逐项讲解。给定 B、C、D 按“参与运行交互流程”理解；若严格问直接触发模型计算，D 只是状态查询，题干用词不精确。"
+      "reason": "图中能看到追加消息、创建 Run、wait、提交工具输出和读取结果。给定 B、C、D 按“参与运行交互流程”理解；若严格问直接触发模型计算，D 只是状态查询，题干用词不精确。"
     },
     {
       "number": 838,

@@ -30,6 +30,7 @@ function recordAnswer(state, question, selected, now) {
   };
   state.answers[question.id] = record;
   delete state.drafts[question.id];
+  delete state.skipped[question.id];
   if (!record.correct) state.wrong[question.id] = { reason: 'wrong', addedAt: state.wrong[question.id]?.addedAt || now };
   state.updatedAt = now;
   return record;
@@ -44,7 +45,7 @@ export function confirmMissingImage(state, question, now = Date.now()) {
 }
 
 export function canAdvance(state, question) {
-  return Boolean(question && (state.answers[question.id] || state.skipped[question.id] !== undefined));
+  return Boolean(question && (state.answers[question.id] || (question.missingImage && state.skipped[question.id] !== undefined)));
 }
 
 export function toggleWrong(state, questionId, now = Date.now()) {
@@ -99,8 +100,9 @@ export function restoreState(input, bank) {
     }
     const skippedAt = input.skipped?.[q.id];
     if (skippedAt !== undefined) {
-      if (!q.missingImage || !Number.isFinite(skippedAt) || skippedAt < 0) throw new Error('缺图确认记录无法读取');
-      state.skipped[q.id] = skippedAt;
+      if ((!q.missingImage && !q.image) || !Number.isFinite(skippedAt) || skippedAt < 0) throw new Error('缺图确认记录无法读取');
+      // 原图补齐后恢复为未答，保留其他题的作答和错题，避免旧确认继续锁定此题。
+      if (q.missingImage) state.skipped[q.id] = skippedAt;
     }
     const wrong = input.wrong[q.id];
     if (wrong) state.wrong[q.id] = { reason: wrong.reason === 'wrong' ? 'wrong' : 'manual', addedAt: Number.isFinite(wrong.addedAt) ? wrong.addedAt : 0 };

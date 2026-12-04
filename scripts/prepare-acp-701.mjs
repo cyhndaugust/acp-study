@@ -2,6 +2,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { sha256 } from './course-source.mjs';
 import { validateReview } from './review-source.mjs';
+import { localImageAvailable } from './image-source.mjs';
 
 const read = async file => JSON.parse(await readFile(new URL(file, import.meta.url), 'utf8'));
 const dataDir = new URL('../data/acp-701/', import.meta.url);
@@ -19,6 +20,7 @@ if (source) {
   sourceReport = await read('../data/acp-701/bank-report.json');
 }
 bank.sort((a, b) => a.number - b.number);
+for (const q of bank) q.missingImage = Boolean(q.image) && !await localImageAvailable(q.image);
 if (bank.length !== 701 || new Set(bank.map(q => q.id)).size !== bank.length) throw new Error('ACP 701 题数量不正确或 ID 重复');
 for (const [i, q] of bank.entries()) {
   if (typeof q.id !== 'string' || !q.id || q.number !== i + 1 || !q.stem || !['single', 'multiple'].includes(q.type) || !Array.isArray(q.options) || !q.options.length || !Array.isArray(q.answer) || !q.answer.length) throw new Error(`题目格式错误 ${q.number}`);

@@ -1,0 +1,281 @@
+{
+  "version": 1,
+  "source": "https://acp.moseszhou.cn/practice/c92da39f-b542-4f42-9673-f7822708484e",
+  "checkedOn": "2026-12-04",
+  "images": {
+    "/data/images/18187-stem.png": {
+      "sourceUrl": "https://acp.moseszhou.cn/data/images/18187-stem.png",
+      "mime": "image/png",
+      "bytes": 97365,
+      "sha256": "10ac06454ac3e53a8750e00b1c0086ea49ef155f69c0160dc72141c122049fa9",
+      "questions": [
+        {
+          "bankId": "acp-1396",
+          "questionId": "merged-acp:18187",
+          "number": 197,
+          "contentSha256": "3e4eb37e2fa4c5fb3eb0627ed083b780d494e22cb01d056336e19be05542b5a7"
+        },
+        {
+          "bankId": "acp-701",
+          "questionId": "18187",
+          "number": 199,
+          "sourceNumber": 202,
+          "contentSha256": "3e4eb37e2fa4c5fb3eb0627ed083b780d494e22cb01d056336e19be05542b5a7"
+        }
+      ]
+    },
+    "/data/images/18269-stem.png": {
+      "sourceUrl": "https://acp.moseszhou.cn/data/images/18269-stem.png",
+      "mime": "image/png",
+      "bytes": 51374,
+      "sha256": "0def7c3ddd54e7db3a6e46b79febfb6594c52e18fed549a38d25a93993718ad2",
+      "questions": [
+        {
+          "bankId": "acp-1396",
+          "questionId": "merged-acp:18269",
+          "number": 318,
+          "contentSha256": "a3da5c8f092be63219e1ac9142306b438bcf078f55f2c063a6ba09cdf0a400c3"
+        },
+        {
+          "bankId": "acp-701",
+          "questionId": "18269",
+          "number": 321,
+          "sourceNumber": 325,
+          "contentSha256": "a3da5c8f092be63219e1ac9142306b438bcf078f55f2c063a6ba09cdf0a400c3"
+        }
+      ]
+    },
+    "/data/images/18271-stem.png": {
+      "sourceUrl": "https://acp.moseszhou.cn/data/images/18271-stem.png",
+      "mime": "image/png",
+      "bytes": 79773,
+      "sha256": "6503beaf10dc8d332dfa803ef0fa0d41bd389d03bdb654135f4e080ad57c4452",
+      "questions": [
+        {
+          "bankId": "acp-1396",
+          "questionId": "merged-acp:18271",
+          "number": 320,
+          "contentSha256": "bc21b24443fe75daea9dfdf98dc326c8990158d7051229d8ac5b4798143c570f"
+        },
+        {
+          "bankId": "acp-701",
+          "questionId": "18271",
+          "number": 323,
+          "sourceNumber": 327,
+          "contentSha256": "bc21b24443fe75daea9dfdf98dc326c8990158d7051229d8ac5b4798143c570f"
+        }
+      ]
+    },
+    "/data/images/18715-stem.png": {
+      "sourceUrl": "https://acp.moseszhou.cn/data/images/18715-stem.png",
+      "mime": "image/png",
+      "bytes": 43359,
+      "sha256": "7e3d89eb7ef34b1da4652908e20d3ee9a81634f5e603e8360004955a3af2b8ff",
+      "questions": [
+        {
+          "bankId": "acp-1396",
+          "questionId": "merged-acp:18715",
+          "number": 568,
+          "contentSha256": "dcc7fa2f9606501586eaffe2ce51d1b3c2223b552b205f26316bf2ae3a2f8f67"
+        },
+        {
+          "bankId": "acp-701",
+          "questionId": "18715",
+          "number": 575,
+          "sourceNumber": 585,
+          "contentSha256": "dcc7fa2f9606501586eaffe2ce51d1b3c2223b552b205f26316bf2ae3a2f8f67"
+        }
+      ]
+    },
+    "/data/images/18719-stem.png": {
+      "sourceUrl": "https://acp.moseszhou.cn/data/images/18719-stem.png",
+      "mime": "image/png",
+      "bytes": 29165,
+      "sha256": "98b51ddabf789cb9bac6be1229d7369b8faa05364297be2e2d9f7da72e563ad9",
+      "questions": [
+        {
+          "bankId": "acp-1396",
+          "questionId": "merged-acp:18719",
+          "number": 572,
+          "contentSha256": "4c40c7d7e3f1124f7b3bb2dd94bc21f7f7ee0f5ac38e88f6408c50fbd5313c3f"
+        },
+        {
+          "bankId": "acp-701",
+          "questionId": "18719",
+          "number": 579,
+          "sourceNumber": 589,
+          "contentSha256": "4c40c7d7e3f1124f7b3bb2dd94bc21f7f7ee0f5ac38e88f6408c50fbd5313c3f"
+        }
+      ]
+    },
+    "/data/images/18723-stem.png": {
+      "sourceUrl": "https://acp.moseszhou.cn/data/images/18723-stem.png",
+      "mime": "image/png",
+      "bytes": 20903,
+      "sha256": "ce744b0320424bde883854f9a1c885801d537f90d9649d14c27990d54ba2e582",
+      "questions": [
+        {
+          "bankId": "acp-1396",
+          "questionId": "merged-acp:18723",
+          "number": 576,
+          "contentSha256": "2ed726bbe6eb20a12fca054ad3cd4756432f87b2dc8893006fe3262bd659090d"
+        },
+        {
+          "bankId": "acp-701",
+          "questionId": "18723",
+          "number": 583,
+          "sourceNumber": 593,
+          "contentSha256": "2ed726bbe6eb20a12fca054ad3cd4756432f87b2dc8893006fe3262bd659090d"
+        }
+      ]
+    },
+    "/data/images/18725-stem.png": {
+      "sourceUrl": "https://acp.moseszhou.cn/data/images/18725-stem.png",
+      "mime": "image/png",
+      "bytes": 60799,
+      "sha256": "e87b0ede858f3c7ef48d576d0a674a46c1a6301a3e99ab3e047277143a6d36f7",
+      "questions": [
+        {
+          "bankId": "acp-1396",
+          "questionId": "merged-acp:18725",
+          "number": 578,
+          "contentSha256": "268f2b1b934254c55141fea41301103910af3dba496b2975ad64f214d9f0d93f"
+        },
+        {
+          "bankId": "acp-701",
+          "questionId": "18725",
+          "number": 585,
+          "sourceNumber": 595,
+          "contentSha256": "268f2b1b934254c55141fea41301103910af3dba496b2975ad64f214d9f0d93f"
+        }
+      ]
+    },
+    "/data/images/18730-stem.png": {
+      "sourceUrl": "https://acp.moseszhou.cn/data/images/18730-stem.png",
+      "mime": "image/png",
+      "bytes": 82184,
+      "sha256": "8cb56f87bf44922dd28e0771d92b065ac0a1347e35bd280dbeb5d6b7e0c3c1bd",
+      "questions": [
+        {
+          "bankId": "acp-1396",
+          "questionId": "merged-acp:18730",
+          "number": 582,
+          "contentSha256": "319341d24224d339fa5d4811a1b9fb617abf6422f4f27566e410dd289e5f779a"
+        },
+        {
+          "bankId": "acp-701",
+          "questionId": "18730",
+          "number": 589,
+          "sourceNumber": 599,
+          "contentSha256": "319341d24224d339fa5d4811a1b9fb617abf6422f4f27566e410dd289e5f779a"
+        }
+      ]
+    },
+    "/data/images/18752-stem.png": {
+      "sourceUrl": "https://acp.moseszhou.cn/data/images/18752-stem.png",
+      "mime": "image/png",
+      "bytes": 143293,
+      "sha256": "2d4a6c1504e811e1c1dfc24964106de12f2db855f3d44fc68064fa359b0bcf66",
+      "questions": [
+        {
+          "bankId": "acp-1396",
+          "questionId": "merged-acp:18752",
+          "number": 604,
+          "contentSha256": "7f96cdcb277fa4d86879bc76ed90a461f803a64c963b24683cf6a7848df2003c"
+        },
+        {
+          "bankId": "acp-701",
+          "questionId": "18752",
+          "number": 611,
+          "sourceNumber": 621,
+          "contentSha256": "7f96cdcb277fa4d86879bc76ed90a461f803a64c963b24683cf6a7848df2003c"
+        }
+      ]
+    },
+    "/data/images/18760-stem.png": {
+      "sourceUrl": "https://acp.moseszhou.cn/data/images/18760-stem.png",
+      "mime": "image/png",
+      "bytes": 54389,
+      "sha256": "fb48d256ef309a0f11bc357646ea20533012813bf73f6c4030def9e9c6d46456",
+      "questions": [
+        {
+          "bankId": "acp-1396",
+          "questionId": "merged-acp:18760",
+          "number": 611,
+          "contentSha256": "568bc1d51ad9672b73a94e85e8cd78a773b1b7ff8f9c4892cdeee78c0c2fd6e5"
+        },
+        {
+          "bankId": "acp-701",
+          "questionId": "18760",
+          "number": 618,
+          "sourceNumber": 628,
+          "contentSha256": "568bc1d51ad9672b73a94e85e8cd78a773b1b7ff8f9c4892cdeee78c0c2fd6e5"
+        }
+      ]
+    },
+    "/data/images/18761-stem.png": {
+      "sourceUrl": "https://acp.moseszhou.cn/data/images/18761-stem.png",
+      "mime": "image/png",
+      "bytes": 33810,
+      "sha256": "4417ad16d88175c3f761db5829fd5013e09634d0a0c814efba1a88f0493679ee",
+      "questions": [
+        {
+          "bankId": "acp-1396",
+          "questionId": "merged-acp:18761",
+          "number": 612,
+          "contentSha256": "a5a721440a8f046552d934a4d3676c8d93bb7ca436b03c36c5252707a2a0cdea"
+        },
+        {
+          "bankId": "acp-701",
+          "questionId": "18761",
+          "number": 619,
+          "sourceNumber": 629,
+          "contentSha256": "a5a721440a8f046552d934a4d3676c8d93bb7ca436b03c36c5252707a2a0cdea"
+        }
+      ]
+    },
+    "/data/images/xueguan-acp-475.jpg": {
+      "sourceUrl": "https://acp.moseszhou.cn/data/images/xueguan-acp-475.jpg",
+      "mime": "image/jpeg",
+      "bytes": 53359,
+      "sha256": "2b9c8283d6260ae5cbbf4e255700e484e1b11e2d5123876e10cbabb782cb3123",
+      "questions": [
+        {
+          "bankId": "acp-1396",
+          "questionId": "merged-acp:xueguan-acp:8a808c8d9d4f3ec2019d6dffbd775cb4",
+          "number": 823,
+          "contentSha256": "458fd57d7c2c1951c5aea1e3a642e5f6b7b52b0e0a2ad327a4a67139dd0f1ece"
+        }
+      ]
+    },
+    "/data/images/xueguan-acp-511.jpg": {
+      "sourceUrl": "https://acp.moseszhou.cn/data/images/xueguan-acp-511.jpg",
+      "mime": "image/jpeg",
+      "bytes": 53359,
+      "sha256": "2b9c8283d6260ae5cbbf4e255700e484e1b11e2d5123876e10cbabb782cb3123",
+      "questions": [
+        {
+          "bankId": "acp-1396",
+          "questionId": "merged-acp:xueguan-acp:8a808c8d9d4f3ec2019d6e211c695dc8",
+          "number": 835,
+          "contentSha256": "3ca1cb79c1475017f53fa05e000a5c5a01ecd1d9f5d2d784b314b06074d668ea"
+        }
+      ]
+    },
+    "/data/images/24580-stem.png": {
+      "sourceUrl": "https://acp.moseszhou.cn/data/images/24580-stem.png",
+      "mime": "image/png",
+      "bytes": 45906,
+      "sha256": "9b3fc8e5e8227f829aea423353ddeb7d64d21b2b92fbd054b7f1c7d281f76b29",
+      "questions": [
+        {
+          "bankId": "acp-701",
+          "questionId": "24580",
+          "number": 1,
+          "sourceNumber": 1,
+          "contentSha256": "1b2216cf9664ffb9536d10227089c8a800c8a768051bf4f529baa6101f2dad69"
+        }
+      ]
+    }
+  }
+}

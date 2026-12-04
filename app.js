@@ -248,6 +248,21 @@ function render({ revealCurrent = false } = {}) {
     field.style.height = 'auto'; field.style.height = `${Math.max(100, field.scrollHeight)}px`;
     if (focusNote && field.dataset.noteKey === focusNote.key) { field.focus({ preventScroll: true }); field.setSelectionRange(focusNote.start, focusNote.end); }
   }
+  updateSubmitButton();
+}
+
+function questionImageReady(q) {
+  if (!q.image) return true;
+  const image = document.querySelector('[data-question-image]');
+  return Boolean(!q.missingImage && image?.dataset.questionImage === q.id && image.complete && image.naturalWidth);
+}
+
+function updateSubmitButton() {
+  const q = currentQuestion(), button = document.querySelector('[data-action="submit"]');
+  if (!q || !button) return;
+  const ready = questionImageReady(q);
+  button.disabled = !ready || !state.drafts[q.id]?.length;
+  button.textContent = ready ? '提交答案' : '原图加载中…';
 }
 
 function questionView(q) {
@@ -264,7 +279,8 @@ function questionView(q) {
   return `${view === 'review' ? `<div class="review-heading">${btn('返回错题集', 'wrong-list', '', 'text-button')}<span>错题复习 ${index + 1} / ${total}</span></div>` : ''}
     <section class="card question-card"><div class="question-meta"><div class="question-labels"><span class="question-number">第 ${q.number} 题 <span class="subtle">/ ${bank.length}</span></span><span class="tag">${q.type === 'multiple' ? '多选' : '单选'}</span>${show ? `<span class="status ${status}">${statusText[status]}</span>` : ''}<span class="note-count" data-question-note-count ${countNotes(notes, q.id) ? '' : 'hidden'}>笔记 ${countNotes(notes, q.id)}</span></div>${btn(state.wrong[q.id] ? '移出错题集' : '加入错题集', 'toggle-wrong', q.id, `collection-button ${state.wrong[q.id] ? 'saved' : ''}`)}</div>
     <h2 class="question-stem">${esc(q.stem)}</h2>
-    ${q.missingImage ? '<p class="notice warning">这道题缺少原题图片，暂不计分。确认缺图后可查看讲解并继续。</p>' : ''}
+    ${q.image && !q.missingImage ? `<figure class="question-image"><a href=".${esc(q.image)}" target="_blank" rel="noopener noreferrer" aria-label="查看第 ${q.number} 题原图（新窗口打开）"><img src=".${esc(q.image)}" data-question-image="${esc(q.id)}" alt="第 ${q.number} 题的原题图片" decoding="async"></a><figcaption>点击图片查看原图，可放大阅读代码</figcaption></figure>` : ''}
+    ${q.missingImage ? `<p class="notice warning">${record ? '原图未能加载，请刷新页面后重试。' : '这道题的原图未能加载，暂不计分。请刷新重试，或确认缺图后查看讲解并继续。'}</p>` : ''}
     ${show ? resultSummary(q, record, selected) : `<p class="answer-hint">${q.type === 'multiple' ? '请选择所有符合题意的选项' : '请选择一个最符合题意的选项'}<span>提交后本轮不可修改</span></p>`}
     <div class="options" role="group" aria-label="选择答案">${q.options.map(o => {
       const checked = selected.includes(o.key), right = show && q.answer.includes(o.key), wrong = show && checked && !right;
@@ -455,6 +471,7 @@ document.addEventListener('click', event => {
     case 'submit': {
       const q = currentQuestion(); if (!q) break;
       if (state.answers[q.id]) break;
+      if (!questionImageReady(q)) { toast('请等待原图加载完成后再提交。'); break; }
       try {
         const record = submitAnswer(state, q, state.drafts[q.id] || []);
         save(); render();
@@ -480,9 +497,20 @@ document.addEventListener('change', event => {
   state.drafts[q.id] = [...document.querySelectorAll('input[name="answer"]:checked')].map(input => input.value);
   state.updatedAt = Date.now();
   document.querySelectorAll('.option-shell').forEach(option => option.classList.toggle('selected', option.querySelector('input').checked));
-  document.querySelector('[data-action="submit"]').disabled = !state.drafts[q.id].length;
+  updateSubmitButton();
   save();
 });
+
+document.addEventListener('load', event => {
+  if (event.target.matches?.('[data-question-image]')) updateSubmitButton();
+}, true);
+
+document.addEventListener('error', event => {
+  if (!event.target.matches?.('[data-question-image]')) return;
+  const q = currentQuestion();
+  if (!q || q.id !== event.target.dataset.questionImage) return;
+  q.missingImage = true; render();
+}, true);
 
 document.addEventListener('keydown', event => {
   if (event.target.id === 'jump-number' && event.key === 'Enter') {

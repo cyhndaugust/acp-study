@@ -8,6 +8,7 @@ const bank = JSON.parse(await readFile(new URL('../data/questions.json', import.
 const teaching = JSON.parse(await readFile(new URL('../data/explanations.json', import.meta.url)));
 const single = bank.find(q => q.type === 'single' && !q.missingImage);
 const multiple = bank.find(q => q.type === 'multiple' && q.answer.length > 1 && !q.missingImage);
+const missing = { ...bank.find(q => q.image), id: 'test:missing-image', missingImage: true };
 const wrongChoice = single.options.find(o => !single.answer.includes(o.key)).key;
 const now = 1800000000000;
 
@@ -15,7 +16,8 @@ test('原题顺序、题型和逐题知识讲解完整', () => {
   assert.equal(bank.length, 1396);
   assert.equal(bank.filter(q => q.type === 'single').length, 996);
   assert.equal(bank.filter(q => q.type === 'multiple').length, 400);
-  assert.equal(bank.filter(q => q.missingImage).length, 13);
+  assert.equal(bank.filter(q => q.missingImage).length, 0);
+  assert.equal(bank.filter(q => q.image).length, 13);
   bank.forEach((q, i) => {
     assert.equal(q.number, i + 1);
     assert.equal(Object.hasOwn(q, 'explanation'), false);
@@ -97,7 +99,7 @@ test('未选、非法选项与缺图题不产生答题记录', () => {
   assert.throws(() => submitAnswer(s, single, []));
   assert.throws(() => submitAnswer(s, single, ['Z']));
   assert.throws(() => submitAnswer(s, single, ['A', 'B']));
-  assert.throws(() => submitAnswer(s, bank.find(q => q.missingImage), ['A']));
+  assert.throws(() => submitAnswer(s, missing, ['A']));
   assert.equal(Object.keys(s.answers).length, 0);
 });
 
@@ -119,13 +121,13 @@ test('未提交与暂存选项都不能进入下一题，提交后才放行', ()
 });
 
 test('缺图题需明确确认，确认持久保存但不计入对错和已答数', () => {
-  const s = emptyState(), q = bank.find(q => q.missingImage);
+  const s = emptyState(), q = missing;
   assert.equal(canAdvance(s, q), false);
   assert.throws(() => confirmMissingImage(s, single, now));
   confirmMissingImage(s, q, now);
   confirmMissingImage(s, q, now + 1);
   assert.equal(s.skipped[q.id], now);
-  const restored = restoreState(JSON.parse(JSON.stringify(s)), bank);
+  const restored = restoreState(JSON.parse(JSON.stringify(s)), [...bank, missing]);
   assert.equal(canAdvance(restored, q), true);
   assert.equal(questionStatus(restored, q.id), 'skipped');
   assert.deepEqual(progressStats(restored), { answered: 0, correct: 0, incorrect: 0, skipped: 1, wrongCount: 0 });

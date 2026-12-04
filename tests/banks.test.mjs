@@ -26,13 +26,15 @@ test('首次使用默认原题库，原进度、旧版迁移及笔记存储键�
   assert.equal(new Set(QUESTION_BANKS.flatMap(b => [b.storageKey, b.notesKey])).size, 4);
 });
 
-test('701题顺序、原题号、差异指纹及2869个选项解析完整，缺图题不计分', () => {
+test('701题顺序、原题号、差异指纹及2869个选项解析完整，12道图片题已补齐', () => {
   assert.equal(bank.length, 701);
   assert.equal(bank.at(-1).sourceNumber, 715);
   assert.equal(new Set(bank.map(q => q.id)).size, 701);
   assert.equal(bank.filter(q => q.type === 'single').length, 472);
   assert.equal(bank.filter(q => q.type === 'multiple').length, 229);
-  assert.equal(bank.filter(q => q.missingImage).length, 12);
+  assert.equal(bank.filter(q => q.missingImage).length, 0);
+  assert.equal(bank.filter(q => q.image).length, 12);
+  assert.deepEqual(report.missingImages, []);
   assert.equal(report.oldExplanationsImported, false);
   assert.equal(report.exactMatches, 693);
   assert.equal(report.reviewedVariants, 8);
@@ -76,12 +78,12 @@ test('差异题按新选项解释：按需 RAG 的正确答案为 D，向量化�
   assert.match(rag.optionNotes[3].text, /意图识别.*改写/);
   assert.equal(rag.optionNotes[3].chosen, true);
   assert.match(teaching.questions['18464'].optionNotes[3].text, /不会增加.*参数数量/);
-  assert.match(teaching.questions['24580'].notice, /无法核验/);
+  assert.match(teaching.questions['24580'].summary, /图中 A.*chat_history/);
 });
 
 test('即使两库题目 ID 相同，进度、草稿、错题、缺图及笔记也按存储键分别恢复', () => {
   const storage = new Map(), [left, right] = QUESTION_BANKS;
-  const q = bank.find(q => !q.missingImage), missing = bank.find(q => q.missingImage);
+  const q = bank.find(q => !q.missingImage), missing = { ...q, id: 'test:missing-image', missingImage: true };
   const first = emptyState(), second = emptyState();
   const wrong = q.options.find(o => !q.answer.includes(o.key)).key;
   submitAnswer(first, q, [wrong], 100);

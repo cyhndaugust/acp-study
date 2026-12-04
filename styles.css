@@ -97,6 +97,10 @@ h3 { font-size: 1rem; font-weight: 600; }
 .status.skipped { color: #7b6032; background: #faf6eb; }
 .note-count { font-size: .75rem; color: #7a6542; white-space: nowrap; }
 .question-stem { font-size: 1.2rem; font-weight: 500; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; margin: 25px 0 18px; }
+.question-image { margin: 0 0 20px; }
+.question-image a { display: block; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: white; }
+.question-image img { display: block; width: 100%; height: auto; }
+.question-image figcaption { margin-top: 6px; color: var(--muted); font-size: .75rem; }
 .answer-hint { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 13px; color: #5b6573; font-size: .75rem; }
 .answer-hint > span { color: var(--muted); }
 .options { display: grid; gap: 10px; }

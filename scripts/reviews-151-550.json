@@ -632,7 +632,7 @@
       "若返回 requires_action，应用仍需执行并提交工具输出，不能理解成它自动等齐所有工具。",
       "实时进度应查询 Run 或使用流式事件，wait 不是持续进度展示器。"
     ],
-    "issue": "原图缺失，但官方旧版示例明确 wait 可在 requires_action 返回。题库把 E 也列为正确，若指自动完成工具输出则不成立；本题不应把等待与执行工具混为一谈。",
+    "issue": "图中先调用 Runs.wait，检测 required_action 后另行执行 forward_and_submit_outputs，再次 wait。题库把 E 也列为正确；若指 wait 自动完成工具输出则不成立，等待与执行工具应分开。",
     "evidence": [
       "supp151:runs-wait"
     ]
@@ -2338,19 +2338,19 @@
     ]
   },
   "318": {
-    "summary": "可见选项分别对应加载、标点预处理、合并与清洗；这些必须由具体代码明确执行，不能认为 LlamaIndex 全部自动做。",
+    "summary": "图中 get_documents 先从目录加载资料，再用换行拼接文档文本，新建 Document 并替换中文逗号和问号；因此 A、B、C 有明确代码依据。",
     "concepts": [
       "llamaindex",
       "parse",
       "chunk"
     ],
     "notes": [
-      "SimpleDirectoryReader.load_data 可把目录资料加载为 Document。",
-      "中文标点替换是自定义预处理，只有代码显式做替换才成立。",
-      "可把文档文本拼接后新建 Document，但不是所有加载器的默认行为。",
-      "乱码清洗需检测与处理规则，不能从加载或合并推定已经完成。"
+      "图中 SimpleDirectoryReader(path).load_data() 把指定目录中的文件加载为 Document 对象。",
+      "图中 replacements 将中文逗号、问号映射为英文标点，并逐项 replace，这是显式预处理，不是加载器的默认行为。",
+      "Document(text=\"\\n\".join(doc.text for doc in documents)) 把各文档文本拼接进一个新的 Document 对象。",
+      "代码没有乱码识别、解码修复或清洗规则，不能把标点替换当作乱码清洗。"
     ],
-    "issue": "原图与函数体未能恢复，因此不能证明给定 A/B/C 的代码确实执行；这里已解释每项所需操作及默认边界，不虚构图中语句。"
+    "issue": ""
   },
   "319": {
     "summary": "预训练提供已有参数，微调用任务数据继续优化；两者通常目标与数据范围不同。",
@@ -2379,7 +2379,7 @@
       "wait 会与服务查询状态，但不等于每次轮询都调用模型推理。",
       "Messages.list 读取已有消息，通常不产生新的模型生成。"
     ],
-    "issue": "原图缺失；“与大语言模型交互”若指助手服务请求可把 C 算入，若指触发模型推理则 wait 不应与 create 等同。题库 A/B/C 用的是较宽表述。",
+    "issue": "图中 Runs.create 发起助手执行，工具输出提交推进后续处理，wait 轮询运行状态。“与大语言模型交互”按服务交互流程理解可含 C；若指直接触发模型推理，wait 不应与 create 等同。",
     "evidence": [
       "supp151:runs-wait"
     ]
