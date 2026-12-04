@@ -1,5 +1,6 @@
-import { STORAGE_KEY, LEGACY_STORAGE_KEY, emptyState, submitAnswer, confirmMissingImage, canAdvance, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, restoreState, migrateLegacy } from './core.mjs';
-import { NOTES_STORAGE_KEY, NOTE_LIMIT, emptyNotesStore, getNote, countNotes, setNote, restoreNotesStore, mergeNotesStores } from './notes.mjs';
+import { emptyState, submitAnswer, confirmMissingImage, canAdvance, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, restoreState, migrateLegacy } from './core.mjs';
+import { NOTE_LIMIT, emptyNotesStore, getNote, countNotes, setNote, restoreNotesStore, mergeNotesStores } from './notes.mjs';
+import { ACTIVE_BANK_KEY, QUESTION_BANKS, selectedBank, loadQuestionBank } from './banks.mjs';
 
 const app = document.querySelector('#app');
 const modal = document.querySelector('#modal');
@@ -13,6 +14,7 @@ let mapOpen = !window.matchMedia('(max-width: 960px)').matches;
 let mapFilter = 'all', mapRange = 'all';
 let notes = emptyNotesStore(), noteEditor = null, noteDeleteConfirm = false, noteSaveTimer = null;
 let noteSaveStatus = '已保存', noteStorageError = '', blockedNoteRaw = null;
+let activeBank = QUESTION_BANKS[0], switchingBank = false;
 
 function toast(text) {
   const node = document.querySelector('#toast');
@@ -22,19 +24,20 @@ function toast(text) {
 
 function save() {
   if (blockedRaw !== null || stale) return;
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); storageError = ''; }
+  try { localStorage.setItem(activeBank.storageKey, JSON.stringify(state)); storageError = ''; }
   catch { storageError = '浏览器未能保存进度，请允许本地存储后再继续。'; }
   const warning = document.querySelector('#storage-warning');
   if (warning) { warning.textContent = storageError; warning.hidden = !storageError; }
+  return !storageError;
 }
 
 function load() {
   let raw;
   try {
-    raw = localStorage.getItem(STORAGE_KEY);
+    raw = localStorage.getItem(activeBank.storageKey);
     if (raw) state = restoreState(JSON.parse(raw), bank);
     else {
-      const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+      const legacy = activeBank.legacyKey ? localStorage.getItem(activeBank.legacyKey) : null;
       if (legacy) { raw = legacy; state = migrateLegacy(JSON.parse(legacy), bank); }
     }
   } catch {
@@ -48,7 +51,7 @@ function load() {
 function loadNotes() {
   let raw;
   try {
-    raw = localStorage.getItem(NOTES_STORAGE_KEY);
+    raw = localStorage.getItem(activeBank.notesKey);
     if (raw) notes = restoreNotesStore(JSON.parse(raw), bank);
   } catch {
     blockedNoteRaw = raw || null;
@@ -74,11 +77,11 @@ function showNoteSaveStatus(message) {
 function saveNotes() {
   if (blockedNoteRaw !== null) { showNoteSaveStatus('暂未保存'); return false; }
   try {
-    const raw = localStorage.getItem(NOTES_STORAGE_KEY);
+    const raw = localStorage.getItem(activeBank.notesKey);
     const remote = raw ? restoreNotesStore(JSON.parse(raw), bank) : emptyNotesStore();
     notes = mergeNotesStores(remote, notes);
     const serialized = JSON.stringify(notes);
-    if (raw !== serialized) localStorage.setItem(NOTES_STORAGE_KEY, serialized);
+    if (raw !== serialized) localStorage.setItem(activeBank.notesKey, serialized);
     noteStorageError = '';
     showNoteSaveStatus('已保存');
     return true;
@@ -155,10 +158,42 @@ function dialog(title, body, actions, dismissible = true) {
   if (!modal.open) modal.showModal();
 }
 
+function bankSelector() {
+  return `<label class="bank-selector" for="bank-select"><span>选择题库</span><select id="bank-select">${QUESTION_BANKS.map(item => `<option value="${item.id}" ${item.id === activeBank.id ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}</select></label>`;
+}
+
+async function switchBank(id) {
+  const target = QUESTION_BANKS.find(item => item.id === id);
+  if (!target || switchingBank || (target.id === activeBank.id && bank.length)) return;
+  if (bank.length) {
+    if (!flushNoteSave() && !saveNotes()) { toast('笔记暂未保存，请保存成功后再切换题库。'); document.querySelector('#bank-select').value = activeBank.id; return; }
+    if (blockedRaw === null && !stale && !save()) { toast('进度暂未保存，请保存成功后再切换题库。'); document.querySelector('#bank-select').value = activeBank.id; return; }
+  }
+  switchingBank = true; app.inert = true; app.setAttribute('aria-busy', 'true');
+  try {
+    // 完整加载后再切换上下文，失败时保留当前题库及尚在内存中的记录。
+    const loaded = await loadQuestionBank(target);
+    activeBank = target; bank = loaded.questions; teachingData = loaded.teaching;
+    state = emptyState(); notes = emptyNotesStore();
+    storageError = ''; blockedRaw = null; stale = false;
+    noteStorageError = ''; blockedNoteRaw = null; noteSaveStatus = '已保存';
+    noteEditor = null; noteDeleteConfirm = false;
+    view = 'sequence'; reviewId = ''; wrongLimit = 20; mapFilter = 'all'; mapRange = 'all';
+    modal.close(); load(); loadNotes();
+    try { localStorage.setItem(ACTIVE_BANK_KEY, activeBank.id); }
+    catch { toast('浏览器未能记住题库选择。'); }
+    document.title = `${activeBank.label} · ACP 顺序刷题`;
+    render({ revealCurrent: true }); promptProgressRecovery(); window.scrollTo(0, 0);
+  } catch (error) {
+    if (bank.length) { document.querySelector('#bank-select').value = activeBank.id; toast(`切换失败：${error.message}`); }
+    else app.innerHTML = `<main class="page">${bankSelector()}<section class="card empty"><h1>题库暂未加载成功</h1><p>${esc(error.message)}</p>${btn('重试加载', 'retry-bank')}<p>请运行 npm start 后访问终端显示的本地网址，也可选择另一套题库。</p></section></main>`;
+  } finally { switchingBank = false; app.inert = false; app.removeAttribute('aria-busy'); }
+}
+
 function header() {
   const stats = progressStats(state);
   const completed = stats.answered + stats.skipped;
-  return `<header class="page-header"><div><span class="page-eyebrow">每天一点，稳步掌握</span><h1>ACP 顺序刷题</h1></div>${btn('重新开始', 'ask-restart', '', 'toolbar-button')}</header>
+  return `<header class="page-header"><div><span class="page-eyebrow">每天一点，稳步掌握</span><h1>ACP 顺序刷题</h1></div><div class="header-actions">${bankSelector()}${btn('重新开始', 'ask-restart', '', 'toolbar-button')}</div></header>
     <nav class="tabs" aria-label="刷题模式"><button data-action="sequence" class="tab ${view === 'sequence' ? 'active' : ''}" ${view === 'sequence' ? 'aria-current="page"' : ''}>顺序刷题</button><button data-action="wrong-list" class="tab ${view !== 'sequence' ? 'active' : ''}" ${view !== 'sequence' ? 'aria-current="page"' : ''}>错题集 <span>${stats.wrongCount}</span></button><span class="progress-summary">本轮进度 ${completed} / ${bank.length}</span></nav>
     <section class="study-progress" aria-label="本轮学习进度"><div class="progress-track" role="progressbar" aria-label="已完成题目" aria-valuemin="0" aria-valuemax="${bank.length}" aria-valuenow="${completed}"><span style="width:${completed / bank.length * 100}%"></span></div><div class="progress-stats"><span>已答 <strong>${stats.answered}</strong></span><span class="green">答对 ${stats.correct}</span><span class="red">答错 ${stats.incorrect}</span>${stats.skipped ? `<span>缺图未计分 ${stats.skipped}</span>` : ''}<span class="progress-rule">提交后锁定答案</span></div></section>
     <div id="storage-warning" class="notice warning" role="alert" ${storageError ? '' : 'hidden'}>${esc(storageError)}</div>
@@ -205,7 +240,7 @@ function render({ revealCurrent = false } = {}) {
   const existing = document.querySelector('#question-map');
   const mapScroll = document.querySelector('.map-grid')?.scrollTop || 0;
   if (existing) mapOpen = existing.open;
-  app.innerHTML = `<div class="page">${header()}<div class="study-layout"><main id="main" tabindex="-1">${view === 'wrong-list' ? wrongList() : questionView(currentQuestion())}</main>${questionMap()}</div><footer class="page-footer">进度与笔记自动保存在当前浏览器</footer></div>`;
+  app.innerHTML = `<div class="page">${header()}<div class="study-layout"><main id="main" tabindex="-1">${view === 'wrong-list' ? wrongList() : questionView(currentQuestion())}</main>${questionMap()}</div><footer class="page-footer">${esc(activeBank.label)} · 进度、错题与笔记按题库独立保存</footer></div>`;
   document.querySelector('.map-grid').scrollTop = mapScroll;
   if (revealCurrent) revealMapCurrent();
   const field = document.querySelector('#note-input');
@@ -325,7 +360,7 @@ function promptProgressRecovery() {
 
 function downloadOldRecord() {
   const url = URL.createObjectURL(new Blob([blockedRaw], { type: 'application/json' }));
-  const link = document.createElement('a'); link.href = url; link.download = 'ACP-旧进度恢复记录.json'; link.click();
+  const link = document.createElement('a'); link.href = url; link.download = `${activeBank.id}-旧进度恢复记录.json`; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
   blockedRaw = null; storageError = ''; restart();
 }
@@ -335,16 +370,17 @@ modal.addEventListener('cancel', event => {
 });
 
 document.addEventListener('click', event => {
-  const button = event.target.closest('[data-action]'); if (!button || button.disabled) return;
+  const button = event.target.closest('[data-action]'); if (!button || button.disabled || switchingBank) return;
   event.preventDefault();
   if (stale && button.dataset.action !== 'reload') { toast('另一个页面更新了进度，请先刷新。'); return; }
   const { action, value } = button.dataset;
   switch (action) {
     case 'skip': document.querySelector('#main')?.focus(); break;
+    case 'retry-bank': void switchBank(activeBank.id); break;
     case 'continue': modal.close(); save(); break;
     case 'cancel': modal.close(); break;
     case 'restart': restart(); break;
-    case 'ask-restart': dialog('从第 1 题重新开始？', '<p>本轮答案和作答状态会清空，错题集和笔记会保留。</p>', `${btn('取消', 'cancel')}${btn('重新开始', 'restart', '', 'primary')}`); break;
+    case 'ask-restart': dialog('从第 1 题重新开始？', `<p>将重新开始${esc(activeBank.label)}，清空本轮答案和作答状态，保留错题集和笔记。其他题库不受影响。</p>`, `${btn('取消', 'cancel')}${btn('重新开始', 'restart', '', 'primary')}`); break;
     case 'sequence': view = 'sequence'; render({ revealCurrent: true }); window.scrollTo(0, 0); break;
     case 'wrong-list': view = 'wrong-list'; render({ revealCurrent: true }); window.scrollTo(0, 0); break;
     case 'more-wrong': wrongLimit += 20; render(); break;
@@ -407,9 +443,9 @@ document.addEventListener('click', event => {
     case 'confirm-recover-notes': {
       if (blockedNoteRaw === null) break;
       const url = URL.createObjectURL(new Blob([blockedNoteRaw], { type: 'application/json' }));
-      const link = document.createElement('a'); link.href = url; link.download = 'ACP-笔记恢复记录.json'; link.click();
+      const link = document.createElement('a'); link.href = url; link.download = `${activeBank.id}-笔记恢复记录.json`; link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1500);
-      try { localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notes)); blockedNoteRaw = null; noteStorageError = ''; }
+      try { localStorage.setItem(activeBank.notesKey, JSON.stringify(notes)); blockedNoteRaw = null; noteStorageError = ''; }
       catch { noteStorageError = '旧笔记已下载，但新笔记仍未能保存。'; }
       modal.close(); render(); break;
     }
@@ -435,6 +471,8 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('change', event => {
+  if (switchingBank) return;
+  if (event.target.id === 'bank-select') { void switchBank(event.target.value); return; }
   if (event.target.id === 'map-range') { mapRange = event.target.value; refreshMap(); return; }
   if (event.target.name !== 'answer' || stale) return;
   const q = currentQuestion();
@@ -478,7 +516,7 @@ document.addEventListener('toggle', event => {
 }, true);
 
 window.addEventListener('storage', event => {
-  if (event.key === NOTES_STORAGE_KEY) {
+  if (event.key === activeBank.notesKey) {
     if (!event.newValue || blockedNoteRaw !== null) return;
     try {
       notes = mergeNotesStores(notes, restoreNotesStore(JSON.parse(event.newValue), bank));
@@ -488,19 +526,10 @@ window.addEventListener('storage', event => {
     } catch { noteStorageError = '其他页面的笔记未能读取，当前页面的笔记仍保留。'; showNoteSaveStatus('暂未保存'); }
     return;
   }
-  if (event.key !== STORAGE_KEY || event.newValue === JSON.stringify(state)) return;
+  if (!bank.length || event.key !== activeBank.storageKey || event.newValue === JSON.stringify(state)) return;
   stale = true; storageError = '另一个页面更新了学习进度，请刷新后继续。'; render();
   dialog('学习进度已更新', '<p>为避免覆盖另一个页面的记录，请刷新后继续。</p>', btn('刷新并读取进度', 'reload', '', 'primary'), false);
 });
 
-try {
-  const [bankResponse, teachingResponse] = await Promise.all([fetch('./data/questions.json'), fetch('./data/explanations.json')]);
-  if (!bankResponse.ok || !teachingResponse.ok) throw new Error('题库或新解析文件无法读取');
-  bank = (await bankResponse.json()).sort((a, b) => a.number - b.number);
-  teachingData = await teachingResponse.json();
-  if (teachingData.version !== 3) throw new Error('解析数据版本不匹配，请运行 npm run generate 重新生成解析');
-  if (bank.some(q => !teachingData.questions[q.id])) throw new Error('新解析尚未覆盖全部题目');
-  load(); loadNotes(); render({ revealCurrent: true }); promptProgressRecovery();
-} catch (error) {
-  app.innerHTML = `<main class="page"><section class="card empty"><h1>题库暂未加载成功</h1><p>${esc(error.message)}</p><p>请运行 npm start 后访问终端显示的本地网址。</p></section></main>`;
-}
+try { activeBank = selectedBank(localStorage); } catch { /* 存储被禁用时仍可打开默认题库。 */ }
+await switchBank(activeBank.id);

@@ -1,0 +1,64 @@
+{
+  "18182": {
+    "questionSha256": "84bd32a5d7f87be729e71c3724c3ab8452318d235a21b205e5f1e82b38353bd1",
+    "sourceQuestionId": "merged-acp:18134",
+    "sourceQuestionSha256": "adfc0b2ebcb35c9edc2fd3e557a985cb3dab3c3a1f7a9e4491a6f463f16c0c4f"
+  },
+  "18186": {
+    "questionSha256": "53c854a9046cc8848a7b44754002e759ed508fe383cb6fbae9a61f12044b6123",
+    "sourceQuestionId": "merged-acp:18153",
+    "sourceQuestionSha256": "18510fe914995992f67e9c94f6ff2d01548e83ab3ea7ac15ac11faa9cf680af3"
+  },
+  "18407": {
+    "questionSha256": "76c2468e457a5bbda27412c8fc2355cc86e5f4b364c5d9fe2100ef967bec342f",
+    "sourceQuestionId": "merged-acp:18542",
+    "sourceQuestionSha256": "b808e309b0c7eb34226e5f4e63e1a675f04363001a59ee608a4c64bd8f46034f",
+    "summary": "存储索引把向量、原文片段及其关联保存下来，便于查询时快速定位相关证据，而不是反复重建索引。",
+    "notes": [
+      "索引组织可检索的向量和内容，支持快速查找相关片段，是存储索引的直接目标。",
+      "保存外部知识索引不会把这些文档自动加入模型训练集，也不会重新训练模型。",
+      "索引可减少重复准备资料的工作，但不直接加速生成模型的前向计算，检索也有自身开销。",
+      "索引属于模型外部的数据结构，保存索引不会增加语言模型的参数数量。"
+    ]
+  },
+  "18464": {
+    "questionSha256": "b82652ef89f5f39557606cc8a7f417b1cdffa7a06b1500602a1a5e6c7e139cf3",
+    "sourceQuestionId": "merged-acp:xueguan-acp:8a808c8d9d4f3ec2019d6bb008d85612",
+    "sourceQuestionSha256": "2072f31a9be62a7fb817157c48d74bef1c2c60cf6bf84651507199971b0df6d4",
+    "summary": "Embedding 模型把文本编码为表示语义的数值向量，供相似度计算和检索使用；生成向量属于推理过程。",
+    "notes": [
+      "将自然语言编码为数值向量，可让程序计算语义相似度；“理解”指向量表示，不是模型拥有人的理解能力。",
+      "生成向量并不等于增加训练数据，当前文本可以直接通过已训练的嵌入模型编码。",
+      "嵌入调用本身也需要计算，它的主要作用是表示语义，并非直接减少生成模型的推理时间。",
+      "对文本做向量化不会增加已训练模型的权重或参数数量，输出维度与参数数量也不是同一概念。"
+    ]
+  },
+  "18508": {
+    "questionSha256": "a64bdd2157528b2fe03ec1ddf56ed1f19b389e946bce76c75671253f3df2c5f9",
+    "sourceQuestionId": "merged-acp:18373",
+    "sourceQuestionSha256": "01acd2a09f4bb8327e9fda75be75fb621bd79f4a13e7f8600e1812d84557f32c"
+  },
+  "18516": {
+    "questionSha256": "5984ff63c088a4745b9a9f6a6b3f90123afe9cf90b400b0e33789b7259930bed",
+    "sourceQuestionId": "merged-acp:18141",
+    "sourceQuestionSha256": "4ac2b4d04d68d94a2ec2811f883fafb75b38716c47459b9ad91212fb315f4e86",
+    "notice": ""
+  },
+  "20387": {
+    "questionSha256": "d40c0c100b63c31bbcb8df24053a20be8ddc80756c537d110b35f48dfb078333",
+    "sourceQuestionId": "merged-acp:25648",
+    "sourceQuestionSha256": "af080a1db9cdd845a48587cb95bad4e51fb0364df4fbcd3c8b4ea6074af82b64",
+    "notes": [
+      "从零实现全流程不是必要条件，课程已有框架可以复用，而且本项没有解决按需选择。",
+      "把检索工作转嫁给用户，不能实现系统自动按需查内部知识。",
+      "每轮都检索违反“其他情况下不用”的要求，还会引入额外成本和无关资料。",
+      "意图识别决定是否检索，改写补全多轮指代，同时覆盖两个关键要求。"
+    ]
+  },
+  "24580": {
+    "questionSha256": "bd05f2a309f6dd054432f768879551af2e8784bff06dae8275bd5a7d054a8900",
+    "sourceQuestionId": "merged-acp:24580",
+    "sourceQuestionSha256": "7de9b2e2ae01cc5a35c6c3be7271b2b458084c06bfe655dac1c8022e7accbb20",
+    "notice": "原题图片未提供，A/B/C/D 的实际图示无法核验。本段沿用原题库同题的文字转写讲解，仅供概念学习，不据此还原原图；本题不计分。"
+  }
+}

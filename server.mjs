@@ -2,10 +2,11 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { QUESTION_BANKS } from './banks.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.md': 'text/plain' };
-const allowed = new Set(['index.html', 'styles.css', 'app.js', 'core.mjs', 'notes.mjs', 'favicon.svg', 'data/questions.json', 'data/explanations.json']);
+const allowed = new Set(['index.html', 'styles.css', 'app.js', 'core.mjs', 'notes.mjs', 'banks.mjs', 'favicon.svg', ...QUESTION_BANKS.flatMap(bank => [bank.questions, bank.explanations].map(file => file.replace(/^\.\//, '')))]);
 const server = http.createServer(async (req, res) => {
   try {
     const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);

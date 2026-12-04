@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { ACTIVE_BANK_KEY, QUESTION_BANKS, selectedBank, loadQuestionBank } from '../banks.mjs';
+import { STORAGE_KEY, LEGACY_STORAGE_KEY, emptyState, restoreState, submitAnswer, confirmMissingImage, restartProgress } from '../core.mjs';
+import { NOTES_STORAGE_KEY, emptyNotesStore, setNote, getNote, restoreNotesStore } from '../notes.mjs';
+import { sha256 } from '../scripts/course-source.mjs';
+
+const read = file => readFile(new URL('../' + file, import.meta.url), 'utf8');
+const original = JSON.parse(await read('data/questions.json'));
+const text = await read('data/acp-701/questions.json'), bank = JSON.parse(text);
+const teaching = JSON.parse(await read('data/acp-701/explanations.json'));
+const report = JSON.parse(await read('data/acp-701/bank-report.json'));
+const overrides = JSON.parse(await read('scripts/acp-701-overrides.json'));
+
+test('首次使用默认原题库，原进度、旧版迁移及笔记存储键保持兼容', () => {
+  const [previous, added] = QUESTION_BANKS;
+  assert.equal(previous.storageKey, STORAGE_KEY);
+  assert.equal(previous.notesKey, NOTES_STORAGE_KEY);
+  assert.equal(previous.legacyKey, LEGACY_STORAGE_KEY);
+  assert.equal(added.legacyKey, undefined);
+  assert.equal(selectedBank({ getItem: () => null }), previous);
+  assert.equal(selectedBank({ getItem: () => 'deleted-bank' }), previous);
+  assert.equal(selectedBank({ getItem: () => { throw new Error('blocked'); } }), previous);
+  assert.equal(selectedBank({ getItem: key => key === ACTIVE_BANK_KEY ? added.id : null }), added);
+  assert.equal(new Set(QUESTION_BANKS.flatMap(b => [b.storageKey, b.notesKey])).size, 4);
+});
+
+test('701题顺序、原题号、差异指纹及2869个选项解析完整，缺图题不计分', () => {
+  assert.equal(bank.length, 701);
+  assert.equal(bank.at(-1).sourceNumber, 715);
+  assert.equal(new Set(bank.map(q => q.id)).size, 701);
+  assert.equal(bank.filter(q => q.type === 'single').length, 472);
+  assert.equal(bank.filter(q => q.type === 'multiple').length, 229);
+  assert.equal(bank.filter(q => q.missingImage).length, 12);
+  assert.equal(report.oldExplanationsImported, false);
+  assert.equal(report.exactMatches, 693);
+  assert.equal(report.reviewedVariants, 8);
+  assert.equal(report.explainedOptions, 2869);
+  assert.equal(teaching.questionSha256, sha256(text));
+  assert.equal(report.questionSha256, sha256(text));
+  for (const [i, q] of bank.entries()) {
+    assert.equal(q.number, i + 1);
+    assert.ok(q.sourceNumber >= q.number);
+    assert.equal(Object.hasOwn(q, 'explanation'), false);
+    const c = teaching.questions[q.id];
+    assert.ok(c.summary.length >= 16);
+    assert.ok(c.conceptIds.length);
+    assert.deepEqual(c.optionNotes.map(n => n.key), q.options.map(o => o.key));
+    for (const n of c.optionNotes) {
+      assert.equal(n.chosen, q.answer.includes(n.key));
+      assert.ok(n.text.length >= 10);
+      assert.ok(n.evidence.length);
+      for (const id of n.evidence) assert.ok(teaching.references[id]);
+    }
+    for (const id of c.conceptIds) assert.ok(teaching.glossary[id]);
+    const mapping = report.mappings.find(m => m.id === q.id);
+    const source = original.find(p => p.id === mapping.sourceQuestionId);
+    if (mapping.match === 'exact') {
+      for (const key of ['type', 'stem', 'options', 'answer']) assert.deepEqual(q[key], source[key]);
+    } else {
+      assert.equal(overrides[q.id].questionSha256, sha256(JSON.stringify(q)));
+      assert.equal(overrides[q.id].sourceQuestionSha256, sha256(JSON.stringify(source)));
+    }
+    if (q.missingImage) {
+      assert.match(c.notice, /图/);
+      const state = emptyState(); confirmMissingImage(state, q);
+      assert.deepEqual(restoreState(state, bank).answers, {});
+    }
+  }
+});
+
+test('差异题按新选项解释：按需 RAG 的正确答案为 D，向量化不增加模型参数', () => {
+  const rag = teaching.questions['20387'];
+  assert.match(rag.optionNotes[2].text, /每轮.*违反/);
+  assert.match(rag.optionNotes[3].text, /意图识别.*改写/);
+  assert.equal(rag.optionNotes[3].chosen, true);
+  assert.match(teaching.questions['18464'].optionNotes[3].text, /不会增加.*参数数量/);
+  assert.match(teaching.questions['24580'].notice, /无法核验/);
+});
+
+test('即使两库题目 ID 相同，进度、草稿、错题、缺图及笔记也按存储键分别恢复', () => {
+  const storage = new Map(), [left, right] = QUESTION_BANKS;
+  const q = bank.find(q => !q.missingImage), missing = bank.find(q => q.missingImage);
+  const first = emptyState(), second = emptyState();
+  const wrong = q.options.find(o => !q.answer.includes(o.key)).key;
+  submitAnswer(first, q, [wrong], 100);
+  confirmMissingImage(first, missing, 101);
+  second.position = 10; second.drafts[q.id] = q.answer;
+  const leftNotes = emptyNotesStore(), rightNotes = emptyNotesStore();
+  setNote(leftNotes, q, 'question', '原库笔记', 100);
+  setNote(rightNotes, q, 'question', '新库笔记', 101);
+  for (const [definition, state, notes] of [[left, first, leftNotes], [right, second, rightNotes]]) {
+    storage.set(definition.storageKey, JSON.stringify(state)); storage.set(definition.notesKey, JSON.stringify(notes));
+  }
+  const firstSaved = storage.get(left.storageKey), leftNotesSaved = storage.get(left.notesKey);
+  const restored = restoreState(JSON.parse(storage.get(right.storageKey)), bank);
+  assert.equal(restored.position, 10);
+  assert.deepEqual(restored.answers, {}); assert.deepEqual(restored.wrong, {}); assert.deepEqual(restored.skipped, {});
+  assert.deepEqual(restored.drafts[q.id], q.answer);
+  storage.set(right.storageKey, JSON.stringify(restartProgress(restored)));
+  assert.equal(storage.get(left.storageKey), firstSaved);
+  assert.equal(storage.get(left.notesKey), leftNotesSaved);
+  assert.equal(getNote(restoreNotesStore(JSON.parse(storage.get(left.notesKey)), bank), q.id), '原库笔记');
+  assert.equal(getNote(restoreNotesStore(JSON.parse(storage.get(right.notesKey)), bank), q.id), '新库笔记');
+});
+
+test('加载验证失败会拒绝残缺题库，后续仍可重新加载完整题库', async () => {
+  const definition = QUESTION_BANKS[1];
+  const fetcher = async url => ({ ok: true, json: async () => structuredClone(url === definition.questions ? bank : teaching) });
+  await assert.rejects(() => loadQuestionBank(definition, async () => ({ ok: false })), /无法读取/);
+  await assert.rejects(() => loadQuestionBank(definition, async url => ({ ok: true, json: async () => url === definition.questions ? bank : { ...teaching, questions: {} } })), /不完整/);
+  const loaded = await loadQuestionBank(definition, fetcher);
+  assert.equal(loaded.questions.length, 701);
+  assert.ok(loaded.teaching.questions[bank[0].id]);
+});
