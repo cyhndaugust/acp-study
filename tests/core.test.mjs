@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolveCourseRoot, validateEvidence } from '../scripts/course-source.mjs';
-import { emptyState, sameAnswer, submitAnswer, confirmMissingImage, canAdvance, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, hasProgress, restoreState, migrateLegacy } from '../core.mjs';
+import { emptyState, sameAnswer, submitAnswer, confirmMissingImage, canAdvance, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, restoreState, migrateLegacy } from '../core.mjs';
 
 const bank = JSON.parse(await readFile(new URL('../data/questions.json', import.meta.url)));
 const teaching = JSON.parse(await readFile(new URL('../data/explanations.json', import.meta.url)));
@@ -184,13 +184,6 @@ test('地图跳到末题后可恢复位置，并保留已有答案、错题和�
   assert.equal(questionStatus(restored, single.id), 'wrong');
   for (const index of [-1, bank.length, 1.5, NaN]) assert.equal(jumpToQuestion(s, index, bank.length), false);
   assert.equal(s.position, bank.length - 1);
-});
-
-test('只有浏览位置、暂存答案或错题也触发续学提示', () => {
-  assert.equal(hasProgress(emptyState()), false);
-  assert.equal(hasProgress({ ...emptyState(), position: 1 }), true);
-  assert.equal(hasProgress({ ...emptyState(), drafts: { [single.id]: ['A'] } }), true);
-  assert.equal(hasProgress({ ...emptyState(), wrong: { [single.id]: { reason: 'manual' } } }), true);
 });
 
 test('旧版记录迁移：忽略迁移题，保留原题最近状态、错题及收藏', () => {

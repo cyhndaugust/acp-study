@@ -1,4 +1,4 @@
-import { STORAGE_KEY, LEGACY_STORAGE_KEY, emptyState, submitAnswer, confirmMissingImage, canAdvance, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, hasProgress, restoreState, migrateLegacy } from './core.mjs';
+import { STORAGE_KEY, LEGACY_STORAGE_KEY, emptyState, submitAnswer, confirmMissingImage, canAdvance, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, restoreState, migrateLegacy } from './core.mjs';
 import { NOTES_STORAGE_KEY, NOTE_LIMIT, emptyNotesStore, getNote, countNotes, setNote, restoreNotesStore, mergeNotesStores } from './notes.mjs';
 
 const app = document.querySelector('#app');
@@ -153,11 +153,6 @@ function dialog(title, body, actions, dismissible = true) {
   modal.innerHTML = `<h2>${title}</h2>${body}<div class="dialog-actions">${actions}</div>`;
   modal.dataset.required = dismissible ? 'false' : 'true';
   if (!modal.open) modal.showModal();
-}
-
-function resumePrompt() {
-  const stats = progressStats(state), q = bank[state.position];
-  dialog('继续上次的学习？', `<p>上次停在 <strong>第 ${q.number} / ${bank.length} 题</strong>，已答 ${stats.answered} 道，错题集 ${stats.wrongCount} 道。</p><p class="subtle">继续会保留答案和作答状态。重新开始会清空本轮答题状态，从第 1 题开始，错题集和笔记会保留。</p>`, `${btn('重新开始', 'restart')}${btn('继续学习', 'continue', '', 'primary', 'autofocus')}`, false);
 }
 
 function header() {
@@ -318,10 +313,10 @@ function restart() {
   view = 'sequence'; modal.close(); save(); render({ revealCurrent: true }); window.scrollTo(0, 0);
 }
 
-function initialPrompt() {
+function promptProgressRecovery() {
   if (blockedRaw !== null) {
     dialog('本地进度需要恢复', '<p>发现无法读取的旧记录。可以先下载原始记录，再重新建立进度；旧版的存储记录不会被删除。</p>', `${btn('下载旧记录并重新开始', 'recover', '', 'primary')}${btn('暂不覆盖', 'continue')}`, false);
-  } else if (hasProgress(state)) resumePrompt();
+  }
 }
 
 function downloadOldRecord() {
@@ -501,7 +496,7 @@ try {
   teachingData = await teachingResponse.json();
   if (teachingData.version !== 3) throw new Error('解析数据版本不匹配，请运行 npm run generate 重新生成解析');
   if (bank.some(q => !teachingData.questions[q.id])) throw new Error('新解析尚未覆盖全部题目');
-  load(); loadNotes(); render({ revealCurrent: true }); initialPrompt();
+  load(); loadNotes(); render({ revealCurrent: true }); promptProgressRecovery();
 } catch (error) {
   app.innerHTML = `<main class="page"><section class="card empty"><h1>题库暂未加载成功</h1><p>${esc(error.message)}</p><p>请运行 npm start 后访问终端显示的本地网址。</p></section></main>`;
 }

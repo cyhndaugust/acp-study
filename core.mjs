@@ -77,10 +77,6 @@ export function restartProgress(state, now = Date.now()) {
   return { ...emptyState(), wrong: structuredClone(state.wrong), updatedAt: now };
 }
 
-export function hasProgress(state) {
-  return state.position > 0 || Object.keys(state.answers).length > 0 || Object.keys(state.skipped).length > 0 || Object.keys(state.drafts).length > 0 || Object.keys(state.wrong).length > 0;
-}
-
 export function restoreState(input, bank) {
   if (!input || input.version !== 2 || !Number.isInteger(input.position) || input.position < 0 || input.position >= bank.length) throw new Error('进度格式不正确');
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
