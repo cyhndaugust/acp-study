@@ -176,7 +176,7 @@ function questionMap() {
     <div class="map-controls"><label class="map-jump-label">跳至题号<div class="map-jump"><input id="jump-number" type="number" min="1" max="${bank.length}" inputmode="numeric" placeholder="1–${bank.length}" aria-label="跳转题号">${btn('前往', 'jump-number', '', 'sm')}</div></label><label class="map-range-label">题号范围<select id="map-range"><option value="all" ${mapRange === 'all' ? 'selected' : ''}>全部题目</option>${Array.from({ length: Math.ceil(bank.length / 100) }, (_, i) => `<option value="${i}" ${mapRange === String(i) ? 'selected' : ''}>${i * 100 + 1}–${Math.min((i + 1) * 100, bank.length)} 题</option>`).join('')}</select></label></div>
     <div class="map-filters" role="group" aria-label="按作答状态筛选">${[['all', '全部'], ['unanswered', '未答'], ['wrong', '答错']].map(([value, label]) => `<button data-action="map-filter" data-value="${value}" aria-pressed="${mapFilter === value}">${label}</button>`).join('')}</div>
     <div class="map-legend"><span><i class="map-type single" aria-hidden="true"></i>单选</span><span><i class="map-type multiple" aria-hidden="true"></i>多选</span><span class="green">✓ 对</span><span class="red">× 错</span></div>
-    <div class="map-grid" role="group" aria-label="题号与答题状态">${mapNumbers(active)}</div><p class="map-hint">提交当前题后可向后跳转</p></details></aside>`;
+    <div class="map-grid" role="group" aria-label="题号与答题状态">${mapNumbers(active)}</div><p class="map-hint">地图可自由选题；下一题需先提交</p></details></aside>`;
 }
 
 function mapNumbers(active) {
@@ -202,15 +202,14 @@ function revealMapCurrent() {
   if (top < grid.scrollTop || bottom > grid.scrollTop + grid.clientHeight) grid.scrollTop = top - (grid.clientHeight - current.offsetHeight) / 2;
 }
 
-function render({ revealCurrent = false, collapseMap = false } = {}) {
+function render({ revealCurrent = false } = {}) {
   flushNoteSave();
   if (noteEditor && (view === 'wrong-list' || noteEditor.questionId !== currentQuestion()?.id)) { noteEditor = null; noteDeleteConfirm = false; }
   const focused = document.activeElement;
   const focusNote = focused?.matches('#note-input') && noteEditor ? { key: focused.dataset.noteKey, start: focused.selectionStart, end: focused.selectionEnd } : null;
   const existing = document.querySelector('#question-map');
   const mapScroll = document.querySelector('.map-grid')?.scrollTop || 0;
-  if (collapseMap) mapOpen = false;
-  else if (existing) mapOpen = existing.open;
+  if (existing) mapOpen = existing.open;
   app.innerHTML = `<div class="page">${header()}<div class="study-layout"><main id="main" tabindex="-1">${view === 'wrong-list' ? wrongList() : questionView(currentQuestion())}</main>${questionMap()}</div><footer class="page-footer">进度与笔记自动保存在当前浏览器</footer></div>`;
   document.querySelector('.map-grid').scrollTop = mapScroll;
   if (revealCurrent) revealMapCurrent();
@@ -306,10 +305,10 @@ function canOpenQuestion(target) {
 
 function navigateToQuestion(position) {
   const target = bank[position];
-  if (!target || !canOpenQuestion(target)) return;
+  if (!target) return;
   if (!jumpToQuestion(state, position, bank.length)) return;
   view = 'sequence'; showMapQuestion(target); save();
-  render({ revealCurrent: true, collapseMap: window.matchMedia('(max-width: 960px)').matches });
+  render({ revealCurrent: true });
   window.scrollTo(0, 0);
   document.querySelector('#main')?.focus({ preventScroll: true });
 }
@@ -496,15 +495,13 @@ window.addEventListener('storage', event => {
 });
 
 try {
-  // TEACHING_DATA_START
   const [bankResponse, teachingResponse] = await Promise.all([fetch('./data/questions.json'), fetch('./data/explanations.json')]);
   if (!bankResponse.ok || !teachingResponse.ok) throw new Error('题库或新解析文件无法读取');
   bank = (await bankResponse.json()).sort((a, b) => a.number - b.number);
   teachingData = await teachingResponse.json();
-  if (teachingData.version !== 3) throw new Error('解析数据版本不匹配，请重新生成解析和离线页');
-  // TEACHING_DATA_END
+  if (teachingData.version !== 3) throw new Error('解析数据版本不匹配，请运行 npm run generate 重新生成解析');
   if (bank.some(q => !teachingData.questions[q.id])) throw new Error('新解析尚未覆盖全部题目');
   load(); loadNotes(); render({ revealCurrent: true }); initialPrompt();
 } catch (error) {
-  app.innerHTML = `<main class="page"><section class="card empty"><h1>题库暂未加载成功</h1><p>${esc(error.message)}</p><p>请打开“知行ACP-离线学习.html”，或运行 npm start 后访问本地网址。</p></section></main>`;
+  app.innerHTML = `<main class="page"><section class="card empty"><h1>题库暂未加载成功</h1><p>${esc(error.message)}</p><p>请运行 npm start 后访问终端显示的本地网址。</p></section></main>`;
 }

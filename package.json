@@ -6,7 +6,6 @@
   "scripts": {
     "start": "node server.mjs",
     "generate": "node scripts/generate-explanations.mjs",
-    "offline": "node scripts/generate-explanations.mjs && node scripts/build-offline.mjs",
     "test": "node --test tests/*.test.mjs",
     "check": "node --check app.js && node --check core.mjs && node --check notes.mjs && node --check server.mjs && node --check scripts/course-source.mjs && node --check scripts/review-source.mjs && node --check scripts/concept-hints.mjs && node --check scripts/generate-explanations.mjs"
   }

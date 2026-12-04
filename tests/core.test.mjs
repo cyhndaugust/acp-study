@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { spawnSync } from 'node:child_process';
 import { resolveCourseRoot, validateEvidence } from '../scripts/course-source.mjs';
 import { emptyState, sameAnswer, submitAnswer, confirmMissingImage, canAdvance, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, hasProgress, restoreState, migrateLegacy } from '../core.mjs';
 
@@ -214,23 +213,4 @@ test('损坏缓存拒绝恢复，避免把非法状态显示成进度', () => {
   const s = emptyState(); submitAnswer(s, single, single.answer, now);
   s.answers[single.id].selected = ['Z'];
   assert.throws(() => restoreState(s, bank));
-});
-
-test('离线页内嵌最新核心、界面和样式，无外部依赖且脚本语法有效', async () => {
-  const html = await readFile(new URL('../知行ACP-离线学习.html', import.meta.url), 'utf8');
-  const core = await readFile(new URL('../core.mjs', import.meta.url), 'utf8');
-  const notes = await readFile(new URL('../notes.mjs', import.meta.url), 'utf8');
-  const css = await readFile(new URL('../styles.css', import.meta.url), 'utf8');
-  const app = await readFile(new URL('../app.js', import.meta.url), 'utf8');
-  assert.ok(html.includes(core.replace(/^export /gm, '')));
-  assert.ok(html.includes(notes.replace(/^export /gm, '')));
-  assert.ok(html.includes(`<style>${css}</style>`));
-  for (const source of app.replace(/^import .*;\n/gm, '').split(/  \/\/ TEACHING_DATA_START[\s\S]*?  \/\/ TEACHING_DATA_END/)) assert.ok(html.includes(source));
-  assert.equal(html.includes('【AI生成的答案解析】'), false);
-  assert.equal(html.includes('secondary-knowledge'), false);
-  assert.equal(/<script[^>]+src=/.test(html), false);
-  assert.equal(/<link[^>]+rel="stylesheet"/.test(html), false);
-  const script = html.match(/<script type="module">\n([\s\S]*?)<\/script>/)[1];
-  const result = spawnSync(process.execPath, ['--input-type=module', '--check'], { input: script, encoding: 'utf8' });
-  assert.equal(result.status, 0, result.stderr);
 });
