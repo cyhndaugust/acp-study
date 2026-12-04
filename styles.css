@@ -113,6 +113,7 @@ h3 { font-size: 1rem; font-weight: 600; }
 .option-shell.incorrect .option-mark { color: var(--red); }
 .question-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 23px; }
 .actions-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.question-actions .actions-right > .button.primary { min-width: 128px; }
 .locked-hint { color: var(--muted); font-size: .75rem; }
 
 /* 题型仅用静态圆框与方框，不使用表单控件。 */

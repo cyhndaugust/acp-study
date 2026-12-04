@@ -222,6 +222,10 @@ function questionView(q) {
   const selected = record?.selected || state.drafts[q.id] || [];
   const wrongs = wrongQuestions(), index = view === 'review' ? wrongs.findIndex(x => x.id === q.id) : state.position;
   const total = view === 'review' ? wrongs.length : bank.length;
+  let primaryAction;
+  if (show) primaryAction = btn(index >= total - 1 ? '已到最后一题' : '下一题', 'step', 1, 'primary', index >= total - 1 ? 'disabled' : '');
+  else if (q.missingImage) primaryAction = btn('确认缺图', 'confirm-missing', q.id, 'primary');
+  else primaryAction = btn('提交答案', 'submit', '', 'primary', selected.length ? '' : 'disabled');
   return `${view === 'review' ? `<div class="review-heading">${btn('返回错题集', 'wrong-list', '', 'text-button')}<span>错题复习 ${index + 1} / ${total}</span></div>` : ''}
     <section class="card question-card"><div class="question-meta"><div class="question-labels"><span class="question-number">第 ${q.number} 题 <span class="subtle">/ ${bank.length}</span></span><span class="tag">${q.type === 'multiple' ? '多选' : '单选'}</span>${show ? `<span class="status ${status}">${statusText[status]}</span>` : ''}<span class="note-count" data-question-note-count ${countNotes(notes, q.id) ? '' : 'hidden'}>笔记 ${countNotes(notes, q.id)}</span></div>${btn(state.wrong[q.id] ? '移出错题集' : '加入错题集', 'toggle-wrong', q.id, `collection-button ${state.wrong[q.id] ? 'saved' : ''}`)}</div>
     <h2 class="question-stem">${esc(q.stem)}</h2>
@@ -231,7 +235,7 @@ function questionView(q) {
       const checked = selected.includes(o.key), right = show && q.answer.includes(o.key), wrong = show && checked && !right;
       return `<div class="option-shell ${show ? 'locked' : ''} ${checked ? 'selected' : ''} ${right ? 'right' : ''} ${wrong ? 'incorrect' : ''}"><div class="option-line"><label class="option"><input type="${q.type === 'single' ? 'radio' : 'checkbox'}" name="answer" value="${esc(o.key)}" ${checked ? 'checked' : ''} ${show || q.missingImage ? 'disabled' : ''}><span class="option-key">${esc(o.key)}</span><span class="option-text">${esc(o.text)}</span>${right ? '<span class="option-mark" aria-label="题库正确选项">✓</span>' : wrong ? '<span class="option-mark" aria-label="错误选项">×</span>' : ''}</label>${show || getNote(notes, q.id, o.key).trim() ? noteButton(q, o.key) : ''}</div>${optionNoteHTML(q, o.key)}</div>`;
     }).join('')}</div>
-    <div class="question-actions" role="group" aria-label="答题操作">${btn('上一题', 'step', -1, '', index <= 0 ? 'disabled' : '')}<div class="actions-right">${!show ? q.missingImage ? btn('确认缺图', 'confirm-missing', q.id, 'primary') : btn('提交答案', 'submit', '', 'primary', selected.length ? '' : 'disabled') : '<span class="locked-hint">本题已锁定</span>'}${btn(index >= total - 1 ? '已到最后一题' : '下一题', 'step', 1, show ? 'primary' : '', !show || index >= total - 1 ? 'disabled' : '')}</div></div>
+    <div class="question-actions" role="group" aria-label="答题操作">${btn('上一题', 'step', -1, '', index <= 0 ? 'disabled' : '')}<div class="actions-right">${show ? '<span class="locked-hint">本题已锁定</span>' : ''}${primaryAction}</div></div>
     ${show ? explanation(q, record) : ''}${wholeQuestionNote(q)}</section>`;
 }
 
