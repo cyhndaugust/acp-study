@@ -50,7 +50,7 @@ h3 { font-size: 1rem; font-weight: 600; }
 .progress-stats { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-top: 9px; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
 .progress-stats strong { font-weight: 600; color: var(--ink); }
 .progress-rule { margin-left: auto; }
-.study-layout { display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 24px; align-items: start; grid-template-areas: 'question map'; }
+.study-layout { padding-top: var(--question-offset, 0px); display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 24px; align-items: start; grid-template-areas: 'question map'; }
 .study-layout > main { grid-area: question; min-width: 0; }
 .card { background: white; border: 1px solid var(--line); border-radius: 10px; padding: 28px 30px; }
 .page-footer { margin-top: 15px; padding: 0 2px; font-size: .75rem; color: var(--muted); }

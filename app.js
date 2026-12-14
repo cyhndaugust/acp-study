@@ -361,6 +361,10 @@ function revealMapCurrent() {
 }
 
 function render({ revealCurrent = false } = {}) {
+  if (revealCurrent) {
+    app.style.minHeight = '';
+    app.style.removeProperty('--question-offset');
+  }
   flushNoteSave();
   if (noteEditor && (view === 'wrong-list' || noteEditor.questionId !== currentQuestion()?.id)) { noteEditor = null; noteDeleteConfirm = false; }
   const focused = document.activeElement;
@@ -452,11 +456,48 @@ function wrongList() {
     ${list.length > wrongLimit ? btn('再显示 20 道', 'more-wrong', '', 'load-more') : ''}</section>`;
 }
 
-function renderQuestionNavigation(preserveScroll) {
-  const top = preserveScroll ? window.scrollY : 0;
-  render({ revealCurrent: true });
-  window.scrollTo(0, top);
+function renderQuestionNavigation(preserveScroll, { modeChanged = false, fromMap = false } = {}) {
+  if (!preserveScroll) {
+    render({ revealCurrent: true });
+    window.scrollTo(0, 0);
+    return;
+  }
+
+  // 切题时保留页头和进度条，在移除长解析之前保证页面不会缩到当前视口以上。
+  const top = Math.max(0, window.scrollY);
+  const mapTop = document.querySelector('.map-grid').scrollTop;
+  app.style.minHeight = `calc(100dvh + ${top}px)`;
+  if (modeChanged) {
+    // 从错题集点选地图会切回顺序刷题，同时更新模式标签。
+    render();
+    revealMapCurrent();
+  } else {
+    flushNoteSave();
+    noteEditor = null;
+    noteDeleteConfirm = false;
+    document.querySelector('#main').innerHTML = questionView(currentQuestion());
+    document.querySelector('#map-range').value = mapRange;
+    refreshMap();
+    updateSubmitButton();
+  }
+  if (fromMap) document.querySelector('.map-grid').scrollTop = mapTop;
+
+  // 从解析深处切题时只下移答题区域，页头始终留在原位。
+  const offset = parseFloat(app.style.getPropertyValue('--question-offset')) || 0;
+  const nextOffset = Math.max(0, offset - document.querySelector('#main').getBoundingClientRect().top);
+  app.style.setProperty('--question-offset', `${nextOffset}px`);
+  if (window.scrollY !== top) window.scrollTo(0, top);
 }
+
+// 用户向上滚动时收回临时留白，保持题卡相对视口的位置。
+window.addEventListener('scroll', () => {
+  const offset = parseFloat(app.style.getPropertyValue('--question-offset'));
+  if (!offset || document.querySelector('#main').getBoundingClientRect().top <= 1) return;
+  const top = Math.max(0, window.scrollY - offset);
+  app.style.removeProperty('--question-offset');
+  app.style.minHeight = `calc(100dvh + ${top}px)`;
+  window.scrollTo(0, top);
+}, { passive: true });
 
 function beginReview(id, { preserveScroll = false } = {}) {
   const q = bank.find(q => q.id === id); if (!q) return;
@@ -473,7 +514,7 @@ function step(delta) {
     if (next) beginReview(next.id, { preserveScroll: true });
   } else {
     const index = Math.max(0, Math.min(bank.length - 1, state.position + delta));
-    navigateToQuestion(index, { preserveScroll: true });
+    navigateToQuestion(index);
   }
 }
 
@@ -490,12 +531,13 @@ function canOpenQuestion(target) {
   return true;
 }
 
-function navigateToQuestion(position, { preserveScroll = false } = {}) {
+function navigateToQuestion(position, { fromMap = false } = {}) {
   const target = bank[position];
   if (!target) return;
   if (!jumpToQuestion(state, position, bank.length)) return;
+  const modeChanged = view !== 'sequence';
   view = 'sequence'; showMapQuestion(target); save();
-  renderQuestionNavigation(preserveScroll);
+  renderQuestionNavigation(true, { modeChanged, fromMap });
   document.querySelector('#main')?.focus({ preventScroll: true });
 }
 
@@ -608,7 +650,7 @@ document.addEventListener('click', event => {
       modal.close(); render(); break;
     }
     case 'jump-question': {
-      navigateToQuestion(Number(value)); break;
+      navigateToQuestion(Number(value), { fromMap: true }); break;
     }
     case 'submit': {
       const q = currentQuestion(); if (!q) break;
