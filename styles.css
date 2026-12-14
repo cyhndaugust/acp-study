@@ -300,3 +300,14 @@ dialog p.subtle { font-size: .875rem; }
 .source-entry .source-location { font-size: .7rem; color: var(--muted); }
 .option-analysis .course-reference { margin-top: 7px; }
 .concept-entry .course-reference { margin-top: 5px; font-size: .75rem; }
+
+.bank-fields { display: grid; gap: 12px; font-size: .9375rem; }
+.bank-fields input, .bank-fields textarea { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; border: 1px solid #aeb6c1; border-radius: 6px; font-size: 1rem; }
+.bank-fields textarea { resize: vertical; }
+.bank-fields .subtle { margin-top: -8px; font-size: .8125rem; }
+.group-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; font-size: .875rem; color: var(--muted); }
+.bank-selector span { white-space: nowrap; }
+#bank-select { max-width: min(260px, 65vw); }
+.bank-fields input[type="checkbox"] { display: inline-block; width: auto; accent-color: var(--red); }
+.button.danger { color: var(--red); border-color: #dbb4ae; }
+.button.danger:hover { background: #fff1ee; }

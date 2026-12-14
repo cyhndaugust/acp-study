@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { ACTIVE_BANK_KEY, QUESTION_BANKS, selectedBank, loadQuestionBank } from '../banks.mjs';
+import { ACTIVE_BANK_KEY, QUESTION_BANKS, selectedBank, loadQuestionBank, parseSelection, customBanks, createBank, updateBank, deleteBank, CUSTOM_BANKS_KEY, practiceGroup, groupQuestions } from '../banks.mjs';
 import { STORAGE_KEY, LEGACY_STORAGE_KEY, emptyState, restoreState, submitAnswer, confirmMissingImage, restartProgress } from '../core.mjs';
 import { NOTES_STORAGE_KEY, emptyNotesStore, setNote, getNote, restoreNotesStore } from '../notes.mjs';
 import { sha256 } from '../scripts/course-source.mjs';
@@ -133,4 +133,120 @@ test('701差异标记来自逐题对照映射，原题库不附加标记，对�
   const previous = QUESTION_BANKS[0];
   const previousLoaded = await loadQuestionBank(previous, async url => ({ ok: true, json: async () => structuredClone(url === previous.questions ? original : originalTeaching) }));
   assert.equal(previousLoaded.questions.some(q => q.comparison), false);
+});
+
+test('按输入顺序选择原题，去重并拒绝非法题号和组大小', () => {
+  assert.deepEqual(parseSelection('5，3 1\n2、4,03'), {
+    numbers: [5, 3, 1, 2, 4], groupSize: 50, groupCount: 1, duplicates: 1,
+  });
+  for (const input of ['', ', ，', '1,0', '1397', '-1', '3.2', '2e1', '1,a']) {
+    assert.throws(() => parseSelection(input), /题号/);
+  }
+  for (const size of [0, -1, 1.5, NaN, 1397]) assert.throws(() => parseSelection('1', size), /每组/);
+});
+
+test('默认每组 50 题，保留尾组和原题 ID，组内重新编号', () => {
+  const definition = parseSelection(Array.from({ length: 101 }, (_, i) => 1396 - i).join(','));
+  assert.equal(definition.groupCount, 3);
+  assert.equal(practiceGroup(definition).groupNumbers.length, 50);
+  assert.equal(practiceGroup(definition, 1).groupNumbers[0], 1346);
+  const last = groupQuestions(original, practiceGroup(definition, 2));
+  assert.deepEqual(last, [{ ...original[1295], originalNumber: 1296, number: 1 }]);
+  assert.equal(original[1295].number, 1296);
+  assert.equal(practiceGroup(definition, 3).index, 0);
+});
+
+test('创建后可恢复多套自选题库，各组进度和笔记互相隔离', () => {
+  const data = new Map();
+  const storage = { getItem: key => data.get(key), setItem: (key, value) => data.set(key, value) };
+  const selection = parseSelection('1,2,3,4,5', 2);
+  const first = createBank(storage, ' 专项 ', selection);
+  const second = createBank(storage, '', selection);
+  assert.throws(() => createBank(storage, '专项', selection), /已存在/);
+  storage.setItem(ACTIVE_BANK_KEY, first.id);
+  const saved = customBanks(storage);
+  assert.equal(saved.length, 2);
+  const restored = selectedBank(storage, [...QUESTION_BANKS, ...saved]);
+  assert.equal(restored.label, '专项');
+  const groups = [0, 1, 2].map(i => practiceGroup(restored, i));
+  assert.deepEqual(groups.map(g => g.groupNumbers), [[1, 2], [3, 4], [5]]);
+  const all = [...QUESTION_BANKS, ...groups, practiceGroup(second)];
+  assert.equal(new Set(all.flatMap(g => [g.storageKey, g.notesKey])).size, all.length * 2);
+});
+
+function bankStorage() {
+  const data = new Map();
+  return {
+    data, getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key),
+  };
+}
+
+test('编辑分组保留当前题、答案、草稿、错题和笔记，清理移除题目及旧组', () => {
+  const storage = bankStorage();
+  const source = createBank(storage, '练习', parseSelection('1,2,3,4,5', 2));
+  const [one, two, three, four, five] = original;
+  const first = practiceGroup(source), second = practiceGroup(source, 1), third = practiceGroup(source, 2);
+  const state = emptyState(), notes = emptyNotesStore();
+  submitAnswer(state, one, one.answer);
+  state.drafts[two.id] = two.answer;
+  setNote(notes, one, 'question', '第一题');
+  setNote(notes, two, 'question', '移除');
+  storage.setItem(first.storageKey, JSON.stringify(state));
+  storage.setItem(first.notesKey, JSON.stringify(notes));
+  const next = emptyState();
+  next.wrong[three.id] = { reason: 'manual', addedAt: 123 };
+  next.drafts[four.id] = four.answer;
+  storage.setItem(second.storageKey, JSON.stringify(next));
+  const lastNotes = emptyNotesStore();
+  setNote(lastNotes, five, 'A', '选项笔记');
+  storage.setItem(third.notesKey, JSON.stringify(lastNotes));
+  const updated = updateBank(storage, source, '新名称', parseSelection('5,3,6,4,1', 3), original, 1);
+  assert.equal(customBanks(storage)[0].label, '新名称');
+  assert.equal(storage.getItem(`acp-study:${source.id}:group`), '1');
+  const left = JSON.parse(storage.getItem(first.storageKey)), right = JSON.parse(storage.getItem(second.storageKey));
+  assert.equal(right.position, 1);
+  assert.equal(right.answers[one.id].correct, true);
+  assert.deepEqual(right.drafts, { [four.id]: four.answer });
+  assert.deepEqual(left.wrong, next.wrong);
+  assert.deepEqual(left.answers, {});
+  assert.equal(getNote(JSON.parse(storage.getItem(first.notesKey)), five.id, 'A'), '选项笔记');
+  assert.equal(getNote(JSON.parse(storage.getItem(second.notesKey)), one.id), '第一题');
+  assert.equal(storage.getItem(third.notesKey), null);
+  assert.ok(![...storage.data.values()].some(value => value.includes(two.id)));
+  assert.throws(() => deleteBank(storage, source), /已变更/);
+  assert.throws(() => updateBank(storage, updated, ' ', parseSelection('1'), original), /名称/);
+});
+
+test('改名保留原组记录，拒绝重名，删除只清理目标自选题库', () => {
+  const storage = bankStorage(), selection = parseSelection('1,2', 1);
+  const a = createBank(storage, '甲', selection), b = createBank(storage, '乙', selection);
+  storage.setItem(ACTIVE_BANK_KEY, a.id);
+  storage.setItem(practiceGroup(a).storageKey, '旧记录');
+  storage.setItem(practiceGroup(a, 1).notesKey, '旧笔记');
+  storage.setItem(practiceGroup(b).storageKey, '保留');
+  assert.throws(() => updateBank(storage, a, '乙', selection, original), /已存在/);
+  const renamed = updateBank(storage, a, '丙', selection, original);
+  assert.equal(storage.getItem(practiceGroup(renamed).storageKey), '旧记录');
+  deleteBank(storage, renamed);
+  assert.equal(storage.getItem(ACTIVE_BANK_KEY), QUESTION_BANKS[0].id);
+  assert.equal(storage.getItem(practiceGroup(b).storageKey), '保留');
+  assert.equal(customBanks(storage).length, 1);
+  assert.ok(!JSON.stringify([...storage.data]).includes(a.id));
+  assert.throws(() => deleteBank(storage, QUESTION_BANKS[0]));
+});
+
+test('重分组写入失败时恢复原有记录和题库配置', () => {
+  const storage = bankStorage();
+  const source = createBank(storage, '测试', parseSelection('1,2'));
+  const state = emptyState();
+  submitAnswer(state, original[1], original[1].answer);
+  storage.setItem(practiceGroup(source).storageKey, JSON.stringify(state));
+  const before = new Map(storage.data);
+  storage.setItem = (key, value) => {
+    if (key === CUSTOM_BANKS_KEY) throw new Error('写入失败');
+    storage.data.set(key, value);
+  };
+  assert.throws(() => updateBank(storage, source, '测试', parseSelection('1,2', 1), original, 2), /写入失败/);
+  assert.deepEqual(storage.data, before);
 });

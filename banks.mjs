@@ -1,5 +1,5 @@
-import { STORAGE_KEY, LEGACY_STORAGE_KEY } from './core.mjs';
-import { NOTES_STORAGE_KEY } from './notes.mjs';
+import { emptyState, restoreState, STORAGE_KEY, LEGACY_STORAGE_KEY } from './core.mjs';
+import { emptyNotesStore, restoreNotesStore, NOTES_STORAGE_KEY } from './notes.mjs';
 
 export const ACTIVE_BANK_KEY = 'acp-study:active-bank:v1';
 export const QUESTION_BANKS = [
@@ -7,8 +7,8 @@ export const QUESTION_BANKS = [
   { id: 'acp-701', label: 'ACP 701 题', count: 701, questions: './data/acp-701/questions.json', explanations: './data/acp-701/explanations.json', comparison: './data/acp-701/bank-report.json', storageKey: 'acp-study:acp-701:sequential:v2', notesKey: 'acp-study:acp-701:notes:v1' },
 ];
 
-export function selectedBank(storage) {
-  try { return QUESTION_BANKS.find(bank => bank.id === storage.getItem(ACTIVE_BANK_KEY)) || QUESTION_BANKS[0]; }
+export function selectedBank(storage, banks = QUESTION_BANKS) {
+  try { return banks.find(bank => bank.id === storage.getItem(ACTIVE_BANK_KEY)) || QUESTION_BANKS[0]; }
   catch { return QUESTION_BANKS[0]; }
 }
 
@@ -35,4 +35,153 @@ export async function loadQuestionBank(definition, fetcher = fetch) {
     }
   }
   return { questions, teaching };
+}
+
+export const CUSTOM_BANKS_KEY = 'acp-study:custom-banks:v1';
+export const DEFAULT_GROUP_SIZE = 50;
+
+export function parseSelection(input, groupSize = DEFAULT_GROUP_SIZE) {
+  const limit = QUESTION_BANKS[0].count;
+  const tokens = input.split(/[,，、\s]+/).filter(Boolean);
+  if (!tokens.length) throw new Error('请输入至少一个原题号');
+  const invalid = tokens.find(token => !/^\d+$/.test(token) || Number(token) < 1 || Number(token) > limit);
+  if (invalid) throw new Error(`“${invalid.slice(0, 20)}”无效，请输入 1–${limit} 的整数题号`);
+  if (!Number.isInteger(groupSize) || groupSize < 1 || groupSize > limit) throw new Error(`每组题数须为 1–${limit} 的整数`);
+  const numbers = [...new Set(tokens.map(Number))];
+  return { numbers, groupSize, groupCount: Math.ceil(numbers.length / groupSize), duplicates: tokens.length - numbers.length };
+}
+
+export function customBanks(storage) {
+  const records = JSON.parse(storage.getItem(CUSTOM_BANKS_KEY) ?? '[]');
+  return records.map(({ id, label, numbers, groupSize }) => {
+    if (!/^custom-[a-f0-9-]+$/.test(id) || typeof label !== 'string' || !label.trim() ||
+        !Array.isArray(numbers) || !numbers.every(Number.isInteger)) throw new Error('自定义题库记录无效');
+    const selection = parseSelection(numbers.join(','), groupSize);
+    return { id, label, ...selection };
+  });
+}
+
+function serializeBanks(records) {
+  return JSON.stringify(records, ['id', 'label', 'numbers', 'groupSize']);
+}
+
+export function createBank(storage, name, selection) {
+  const records = customBanks(storage);
+  let index = records.length + 1;
+  let label = name.trim();
+  const exists = value => [...QUESTION_BANKS, ...records].some(item => item.label === value);
+  if (!label) {
+    while (exists(`自选题库 ${index}`)) index++;
+    label = `自选题库 ${index}`;
+  }
+  if (exists(label)) throw new Error('题库名称已存在，请换一个名称');
+  const record = { id: `custom-${crypto.randomUUID()}`, label, numbers: selection.numbers, groupSize: selection.groupSize };
+  storage.setItem(CUSTOM_BANKS_KEY, serializeBanks([...records, record]));
+  return { ...record, groupCount: selection.groupCount };
+}
+
+export function practiceGroup(definition, index = 0) {
+  if (!definition.numbers) return definition;
+  if (!Number.isInteger(index) || index < 0 || index >= definition.groupCount) index = 0;
+  const start = index * definition.groupSize;
+  const key = `acp-study:${definition.id}:${index}`;
+  return {
+    ...definition, index, groupNumbers: definition.numbers.slice(start, start + definition.groupSize),
+    storageKey: `${key}:sequential:v2`, notesKey: `${key}:notes:v1`,
+  };
+}
+
+export function groupQuestions(original, group) {
+  return group.groupNumbers.map((originalNumber, index) => ({
+    ...original[originalNumber - 1], number: index + 1, originalNumber,
+  }));
+}
+
+function checkedRecords(storage, bank) {
+  const records = customBanks(storage);
+  const saved = records.find(item => item.id === bank.id);
+  if (!saved || serializeBanks([saved]) !== serializeBanks([bank])) throw new Error('题库已变更，请刷新后重试');
+  return records;
+}
+
+// 先在内存中准备全部变化，写入失败时按逆序恢复，避免只迁移部分题组。
+function applyChanges(storage, changes) {
+  const previous = [];
+  const write = (key, value) => value === null ? storage.removeItem(key) : storage.setItem(key, value);
+  try {
+    for (const [key, value] of changes) {
+      const before = storage.getItem(key);
+      if (before === value) continue;
+      write(key, value);
+      previous.push([key, before]);
+    }
+  } catch (error) {
+    for (const [key, value] of previous.reverse()) write(key, value);
+    throw error;
+  }
+}
+
+function groupKeys(bank) {
+  const changes = new Map();
+  for (let i = 0; i < bank.groupCount; i++) {
+    const group = practiceGroup(bank, i);
+    changes.set(group.storageKey, null);
+    changes.set(group.notesKey, null);
+  }
+  return changes;
+}
+
+export function deleteBank(storage, bank) {
+  const records = checkedRecords(storage, bank).filter(item => item.id !== bank.id);
+  const changes = groupKeys(bank);
+  changes.set(`acp-study:${bank.id}:group`, null);
+  if (storage.getItem(ACTIVE_BANK_KEY) === bank.id) changes.set(ACTIVE_BANK_KEY, QUESTION_BANKS[0].id);
+  changes.set(CUSTOM_BANKS_KEY, serializeBanks(records));
+  applyChanges(storage, changes);
+}
+
+function regroup(storage, bank, updated, original, currentNumber) {
+  const changes = groupKeys(bank);
+  const combined = emptyState(), notes = emptyNotesStore(), positions = new Set();
+  for (let i = 0; i < bank.groupCount; i++) {
+    const group = practiceGroup(bank, i);
+    const questions = groupQuestions(original, group);
+    const progress = storage.getItem(group.storageKey), rawNotes = storage.getItem(group.notesKey);
+    if (progress !== null) {
+      const state = restoreState(JSON.parse(progress), questions);
+      for (const field of ['answers', 'drafts', 'wrong', 'skipped']) Object.assign(combined[field], state[field]);
+      positions.add(group.groupNumbers[state.position]);
+      combined.updatedAt = Math.max(combined.updatedAt, state.updatedAt);
+    }
+    if (rawNotes !== null) Object.assign(notes.items, restoreNotesStore(JSON.parse(rawNotes), questions).items);
+  }
+  const currentIndex = Math.max(0, updated.numbers.indexOf(currentNumber));
+  const active = Math.floor(currentIndex / updated.groupSize);
+  changes.set(`acp-study:${bank.id}:group`, String(active));
+  for (let i = 0; i < updated.groupCount; i++) {
+    const group = practiceGroup(updated, i);
+    const questions = groupQuestions(original, group);
+    combined.position = i === active ? currentIndex % updated.groupSize
+      : Math.max(0, group.groupNumbers.findIndex(number => positions.has(number)));
+    // 恢复函数按题目 ID 筛选，只写入新组中仍存在的记录。
+    const state = restoreState(combined, questions);
+    const store = restoreNotesStore(notes, questions);
+    const hasProgress = state.position || [state.answers, state.drafts, state.wrong, state.skipped].some(items => Object.keys(items).length);
+    if (hasProgress) changes.set(group.storageKey, JSON.stringify(state));
+    if (Object.keys(store.items).length) changes.set(group.notesKey, JSON.stringify(store));
+  }
+  return changes;
+}
+
+export function updateBank(storage, bank, name, selection, original, currentNumber) {
+  const records = checkedRecords(storage, bank);
+  const label = name.trim();
+  if (!label) throw new Error('请输入题库名称');
+  if ([...QUESTION_BANKS, ...records].some(item => item.id !== bank.id && item.label === label)) throw new Error('题库名称已存在，请换一个名称');
+  const updated = { id: bank.id, label, ...selection };
+  const changed = bank.groupSize !== updated.groupSize || bank.numbers.join() !== updated.numbers.join();
+  const changes = changed ? regroup(storage, bank, updated, original, currentNumber) : new Map();
+  changes.set(CUSTOM_BANKS_KEY, serializeBanks(records.map(item => item.id === bank.id ? updated : item)));
+  applyChanges(storage, changes);
+  return updated;
 }
