@@ -440,7 +440,15 @@ function updateSubmitButton() {
   if (!q || !button) return;
   const ready = questionImageReady(q);
   button.disabled = !ready || !state.drafts[q.id]?.length;
-  button.textContent = ready ? '提交答案' : '原图加载中…';
+  button.querySelector('span').textContent = ready ? '提交答案' : '原图加载中…';
+  button.querySelector('kbd').hidden = !ready;
+}
+
+function actionButton(label, action, value, keys, style = '', disabled = false) {
+  const symbols = { ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter' };
+  const symbol = keys.split(' ').map(key => symbols[key]).join(' / ');
+  return btn(`<span>${label}</span><kbd aria-hidden="true">${symbol}</kbd>`, action, value, style,
+    `aria-keyshortcuts="${keys}" ${disabled ? 'disabled' : ''}`);
 }
 
 function questionView(q) {
@@ -455,26 +463,32 @@ function questionView(q) {
   if (show && activeBank.numbers && view === 'sequence' && !next) {
     primaryAction = btn('再刷本组', 'ask-restart', '', 'primary');
     if (activeBank.index + 1 < activeBank.groupCount) primaryAction += btn('进入下一组', 'change-group', activeBank.index + 1);
-  } else if (show) primaryAction = btn(!next ? '已到最后一题' : '下一题', 'step', 1, 'primary', !next ? 'disabled' : '');
+  } else if (show) primaryAction = next ? actionButton('下一题', 'step', 1, 'Enter ArrowRight', 'primary') : btn('已到最后一题', 'step', 1, 'primary', 'disabled');
   else if (q.missingImage) primaryAction = btn('确认缺图', 'confirm-missing', q.id, 'primary');
-  else primaryAction = btn('提交答案', 'submit', '', 'primary', selected.length ? '' : 'disabled');
-  if (hidden && !show && next) primaryAction = btn('下一题', 'step', 1) + primaryAction;
+  else primaryAction = actionButton('提交答案', 'submit', '', 'Enter', 'primary', !selected.length);
+  if (hidden && !show && next) primaryAction = actionButton('下一题', 'step', 1, 'ArrowRight') + primaryAction;
   return `${view === 'review' ? `<div class="review-heading">${btn('返回错题集', 'wrong-list', '', 'text-button')}<span>错题复习 ${list.indexOf(q) + 1} / ${list.length}</span></div>` : ''}
-    <section class="card question-card"><div class="question-meta"><div class="question-labels"><span class="question-number">第 ${q.number} 题 <span class="subtle">/ ${bank.length}</span></span>${q.originalNumber ? `<span class="tag">原题号 ${q.originalNumber}</span>` : ''}<span class="tag">${q.type === 'multiple' ? '多选' : '单选'}</span>${show ? `<span class="status ${status}">${statusText[status]}</span>` : ''}<span class="note-count" data-question-note-count ${countNotes(notes, q.id) ? '' : 'hidden'}>笔记 ${countNotes(notes, q.id)}</span></div><div class="collections">${btn(state.wrong[q.id] ? '移出错题集' : '加入错题集', 'toggle-wrong', q.id, `collection-button ${state.wrong[q.id] ? 'saved' : ''}`)}${btn(hidden ? '移出不背' : '加入不背', 'toggle-excluded', originalNumber(q), `collection-button ${hidden ? 'saved' : ''}`)}</div></div>
+    <section class="card question-card"><div class="question-meta"><div class="question-labels"><span class="question-number">第 ${q.number} 题 <span class="subtle">/ ${bank.length}</span></span>${q.originalNumber ? `<span class="tag">原题号 ${q.originalNumber}</span>` : ''}<span class="tag">${q.type === 'multiple' ? '多选' : '单选'}</span><span class="status ${status}">${statusText[status]}</span><span class="note-count" data-question-note-count ${countNotes(notes, q.id) ? '' : 'hidden'}>笔记 ${countNotes(notes, q.id)}</span></div><div class="collections">${btn(state.wrong[q.id] ? '移出错题集' : '加入错题集', 'toggle-wrong', q.id, `collection-button ${state.wrong[q.id] ? 'saved' : ''}`)}${btn(hidden ? '移出不背' : '加入不背', 'toggle-excluded', originalNumber(q), `collection-button ${hidden ? 'saved' : ''}`)}</div></div>
     <h2 class="question-stem">${esc(q.stem)}</h2>
     ${q.image && !q.missingImage ? `<figure class="question-image"><a href=".${esc(q.image)}" target="_blank" rel="noopener noreferrer" aria-label="查看第 ${q.number} 题原图（新窗口打开）"><img src=".${esc(q.image)}" data-question-image="${esc(q.id)}" alt="第 ${q.number} 题的原题图片" decoding="async"></a><figcaption>点击图片查看原图，可放大阅读代码</figcaption></figure>` : ''}
     ${q.missingImage ? `<p class="notice warning">${record ? '原图未能加载，请刷新页面后重试。' : '这道题的原图未能加载，暂不计分。请刷新重试，或确认缺图后查看讲解并继续。'}</p>` : ''}
-    ${show ? resultSummary(q, record, selected) : `<p class="answer-hint">${q.type === 'multiple' ? '请选择所有符合题意的选项' : '请选择一个最符合题意的选项'}<span>提交后本轮不可修改</span></p>`}
-    <div class="options" role="group" aria-label="选择答案">${q.options.map(o => {
+    <p class="answer-hint">${q.type === 'multiple' ? '多选 · 再按同一键取消选择' : '单选 · 提交后本轮不可修改'}</p>
+    <div class="options" role="group" aria-label="选择答案">${q.options.map((o, index) => {
       const checked = selected.includes(o.key), right = show && q.answer.includes(o.key), wrong = show && checked && !right;
-      return `<div class="option-shell ${show ? 'locked' : ''} ${checked ? 'selected' : ''} ${right ? 'right' : ''} ${wrong ? 'incorrect' : ''}"><div class="option-line"><label class="option"><input type="${q.type === 'single' ? 'radio' : 'checkbox'}" name="answer" value="${esc(o.key)}" ${checked ? 'checked' : ''} ${show || q.missingImage ? 'disabled' : ''}><span class="option-key">${esc(o.key)}</span><span class="option-text">${esc(o.text)}</span>${right ? '<span class="option-mark" aria-label="题库正确选项">✓</span>' : wrong ? '<span class="option-mark" aria-label="错误选项">×</span>' : ''}</label>${show || getNote(notes, q.id, o.key).trim() ? noteButton(q, o.key) : ''}</div>${optionNoteHTML(q, o.key)}</div>`;
+      return `<div class="option-shell ${show ? 'locked' : ''} ${checked ? 'selected' : ''} ${right ? 'right' : ''} ${wrong ? 'incorrect' : ''}"><div class="option-line"><label class="option"><input type="${q.type === 'single' ? 'radio' : 'checkbox'}" name="answer" aria-keyshortcuts="${esc(o.key)}${index < 9 ? ` ${index + 1}` : ''}" value="${esc(o.key)}" ${checked ? 'checked' : ''} ${show || q.missingImage ? 'disabled' : ''}><kbd class="option-key">${esc(o.key)}${index < 9 ? `<span aria-hidden="true"> / ${index + 1}</span>` : ''}</kbd><span class="option-text">${esc(o.text)}</span><span class="option-mark" ${right || wrong ? `aria-label="${right ? '题库正确选项' : '错误选项'}"` : ''}>${right ? '✓' : wrong ? '×' : ''}</span></label>${noteButton(q, o.key)}</div>${optionNoteHTML(q, o.key)}</div>`;
     }).join('')}</div>
-    <div class="question-actions" role="group" aria-label="答题操作">${btn('上一题', 'step', -1, '', !previous ? 'disabled' : '')}<div class="actions-right">${show ? '<span class="locked-hint">本题已锁定</span>' : ''}${primaryAction}</div></div>
-    ${show ? explanation(q, record, next) : ''}${wholeQuestionNote(q)}</section>`;
+    <div class="question-actions" role="group" aria-label="答题操作">${actionButton('上一题', 'step', -1, 'ArrowLeft', '', !previous)}${show ? resultSummary(q, record) : ''}<div class="actions-right">${primaryAction}</div></div>
+    ${show ? explanation(q, record) : ''}${wholeQuestionNote(q)}</section>`;
 }
 
-function resultSummary(q, record, selected) {
-  return `<div class="result-title ${!record ? 'unscored' : record.correct ? 'correct' : 'wrong'}" id="answer-result" tabindex="-1"><div><h3>${!record ? '缺图题 · 本题不计分' : record.correct ? '✓ 回答正确' : '× 回答错误'}</h3><p>${record ? `你的答案 <strong>${selected.join('、')}</strong><span class="result-separator">/</span>` : ''}题库答案 <strong>${q.answer.join('、')}</strong></p></div><span>${record ? '重新开始后可再次作答' : '仅供参考'}</span></div>`;
+function resultSummary(q, record) {
+  const status = !record ? 'unscored' : record.correct ? 'correct' : 'wrong';
+  const title = !record ? '缺图 · 不计分' : record.correct ? '✓ 回答正确' : '× 回答错误';
+  return `<div class="answer-result ${status}" id="answer-result" tabindex="-1" role="status">
+    <strong>${title}</strong>
+    ${record && !record.correct ? `<span>你的答案 ${record.selected.join('')}</span>` : ''}
+    <span>${record ? '正确答案' : '参考答案'} ${q.answer.join('')}</span>
+  </div>`;
 }
 
 function sourceDetails(ids, label = '查看来源') {
@@ -485,7 +499,7 @@ function sourceDetails(ids, label = '查看来源') {
     : `<div class="source-entry"><a href="${esc(ref.url)}" target="_blank" rel="noopener noreferrer">补充 · ${esc(ref.title)} ↗</a><p>${esc(ref.reason)}</p><p class="source-location">核查日期：${esc(ref.checkedOn)}</p></div>`).join('')}</details>`;
 }
 
-function explanation(q, record, next) {
+function explanation(q, record) {
   const content = teachingData.questions[q.id];
   return `<section class="explanation" id="explanation">
     <section class="answer-analysis"><h3><span class="section-index">01</span>解析</h3>
@@ -493,7 +507,7 @@ function explanation(q, record, next) {
     <ul class="option-analysis">${content.optionNotes.map(note => `<li><span class="analysis-key ${note.chosen ? 'chosen' : ''}">${esc(note.key)} · 题库${note.chosen ? '应选' : '不选'}</span><div><p>${esc(note.text)}</p></div></li>`).join('')}</ul>
     ${sourceDetails(content.evidence, '原理来源')}</section>
     <section class="concept-intro"><h3><span class="section-index">02</span>概念简介 <span class="concept-count">${content.conceptIds.length} 个概念</span></h3><dl>${content.conceptIds.map(id => { const concept = teachingData.glossary[id]; return `<div class="concept-entry"><dt>${esc(concept.term)}</dt><dd>${esc(concept.definition)}${sourceDetails(concept.evidence, concept.sourceKind === 'course' ? '项目课程' : concept.sourceKind === 'mixed' ? '课程与补充' : '补充来源')}</dd></div>`; }).join('')}</dl></section>
-    <div class="reading-actions">${view === 'review' && record?.correct && state.wrong[q.id] ? btn('已掌握，移出错题集', 'toggle-wrong', q.id) : ''}${btn('下一题', 'step', 1, 'primary', !next ? 'disabled' : '')}</div></section>`;
+    <div class="reading-actions">${view === 'review' && record?.correct && state.wrong[q.id] ? btn('已掌握，移出错题集', 'toggle-wrong', q.id) : ''}</div></section>`;
 }
 
 function wrongList() {
@@ -708,9 +722,7 @@ document.addEventListener('click', event => {
       try {
         const record = submitAnswer(state, q, state.drafts[q.id] || []);
         save(); render();
-        const result = document.querySelector('#answer-result');
-        result?.focus({ preventScroll: true });
-        result?.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+        document.querySelector('#answer-result')?.focus({ preventScroll: true });
         if (!record.correct && !isExcluded(q)) toast('已自动收录到错题集');
       } catch (error) { toast(error.message); }
       break;
@@ -747,10 +759,39 @@ document.addEventListener('error', event => {
 }, true);
 
 document.addEventListener('keydown', event => {
-  if (event.target.id === 'jump-number' && event.key === 'Enter') {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
+      switchingBank || stale || modal.open) return;
+  const { target, key } = event;
+  if (target.id === 'jump-number' && key === 'Enter') {
     event.preventDefault();
-    document.querySelector('[data-action="jump-number"]').click();
+    if (!event.repeat) document.querySelector('[data-action="jump-number"]').click();
+    return;
   }
+  if (target.isContentEditable || target.closest('textarea, select, input:not([name="answer"])')) return;
+  const card = document.querySelector('.question-card');
+  if (!card) return;
+
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    if (event.shiftKey) return;
+    event.preventDefault();
+    if (!event.repeat) step(key === 'ArrowLeft' ? -1 : 1);
+    return;
+  }
+  if (key === 'Enter') {
+    if (target.closest('button, a, summary')) return;
+    event.preventDefault();
+    if (!event.repeat) card.querySelector('.question-actions button[aria-keyshortcuts~="Enter"]:enabled')?.click();
+    return;
+  }
+  if (!/^[1-9a-z]$/i.test(key)) return;
+  const options = [...card.querySelectorAll('input[name="answer"]')];
+  const option = /^[1-9]$/.test(key) ? options[Number(key) - 1] : options.find(input => input.value === key.toUpperCase());
+  if (!option || option.disabled) return;
+  event.preventDefault();
+  if (event.repeat) return;
+  option.focus({ preventScroll: true });
+  option.click();
+  option.closest('.option-shell').scrollIntoView({ block: 'nearest' });
 });
 
 document.addEventListener('input', event => {
