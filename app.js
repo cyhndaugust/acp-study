@@ -452,22 +452,28 @@ function wrongList() {
     ${list.length > wrongLimit ? btn('再显示 20 道', 'more-wrong', '', 'load-more') : ''}</section>`;
 }
 
-function beginReview(id) {
+function renderQuestionNavigation(preserveScroll) {
+  const top = preserveScroll ? window.scrollY : 0;
+  render({ revealCurrent: true });
+  window.scrollTo(0, top);
+}
+
+function beginReview(id, { preserveScroll = false } = {}) {
   const q = bank.find(q => q.id === id); if (!q) return;
   if (!canOpenQuestion(q)) return;
   view = 'review'; reviewId = id;
   showMapQuestion(q);
-  render({ revealCurrent: true }); window.scrollTo(0, 0);
+  renderQuestionNavigation(preserveScroll);
 }
 
 function step(delta) {
   if (delta > 0 && !canAdvance(state, currentQuestion())) { toast('请先提交当前题；缺图题请先确认缺图。'); return; }
   if (view === 'review') {
     const list = wrongQuestions(), index = list.findIndex(q => q.id === reviewId), next = list[index + delta];
-    if (next) beginReview(next.id);
+    if (next) beginReview(next.id, { preserveScroll: true });
   } else {
     const index = Math.max(0, Math.min(bank.length - 1, state.position + delta));
-    navigateToQuestion(index);
+    navigateToQuestion(index, { preserveScroll: true });
   }
 }
 
@@ -484,13 +490,12 @@ function canOpenQuestion(target) {
   return true;
 }
 
-function navigateToQuestion(position) {
+function navigateToQuestion(position, { preserveScroll = false } = {}) {
   const target = bank[position];
   if (!target) return;
   if (!jumpToQuestion(state, position, bank.length)) return;
   view = 'sequence'; showMapQuestion(target); save();
-  render({ revealCurrent: true });
-  window.scrollTo(0, 0);
+  renderQuestionNavigation(preserveScroll);
   document.querySelector('#main')?.focus({ preventScroll: true });
 }
 
