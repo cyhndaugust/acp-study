@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { ACTIVE_BANK_KEY, QUESTION_BANKS, selectedBank, loadQuestionBank, parseSelection, customBanks, createBank, updateBank, deleteBank, CUSTOM_BANKS_KEY, practiceGroup, groupQuestions } from '../banks.mjs';
-import { STORAGE_KEY, LEGACY_STORAGE_KEY, emptyState, restoreState, submitAnswer, confirmMissingImage, restartProgress } from '../core.mjs';
+import { EXCLUDED_KEY, loadExcluded, originalNumber, practiceQuestions, adjacentQuestion, ACTIVE_BANK_KEY, QUESTION_BANKS, selectedBank, loadQuestionBank, parseSelection, customBanks, createBank, updateBank, deleteBank, CUSTOM_BANKS_KEY, practiceGroup, groupQuestions } from '../banks.mjs';
+import { STORAGE_KEY, LEGACY_STORAGE_KEY, progressStats, emptyState, restoreState, submitAnswer, confirmMissingImage, restartProgress } from '../core.mjs';
 import { NOTES_STORAGE_KEY, emptyNotesStore, setNote, getNote, restoreNotesStore } from '../notes.mjs';
 import { sha256 } from '../scripts/course-source.mjs';
 
@@ -249,4 +249,37 @@ test('重分组写入失败时恢复原有记录和题库配置', () => {
   };
   assert.throws(() => updateBank(storage, source, '测试', parseSelection('1,2', 1), original, 2), /写入失败/);
   assert.deepEqual(storage.data, before);
+});
+
+test('不背列表按原题号跨库生效，组内序号与原题号互不混淆', () => {
+  const storage = bankStorage();
+  assert.equal(loadExcluded(storage).size, 0);
+  const mapping = report.mappings.find(m => m.match === 'reviewed-variant' && m.number !== m.sourceNumber);
+  const number = mapping.sourceNumber;
+  const variant = { ...bank[mapping.number - 1], comparison: { originalNumber: number } };
+  const group = groupQuestions(original, { groupNumbers: [number, mapping.number] });
+  storage.setItem(EXCLUDED_KEY, JSON.stringify([[originalNumber(variant), variant.stem]]));
+  const excluded = loadExcluded(storage);
+  assert.deepEqual(practiceQuestions([original[number - 1], variant], excluded), []);
+  assert.deepEqual(practiceQuestions(group, excluded), [group[1]]);
+  excluded.delete(number);
+  assert.deepEqual(practiceQuestions(group, excluded), group);
+  storage.setItem(EXCLUDED_KEY, '[[0,"无效"]]');
+  assert.throws(() => loadExcluded(storage));
+});
+
+test('前后翻题跳过连续不背题，保留原答题与错题记录', () => {
+  const questions = original.slice(0, 5);
+  const state = emptyState();
+  const q = questions[1];
+  submitAnswer(state, q, [q.options.find(o => !q.answer.includes(o.key)).key]);
+  const list = practiceQuestions(questions, new Map([[2, q.stem], [3, ''], [5, '']]));
+  assert.equal(adjacentQuestion(list, 1, 1), questions[3]);
+  assert.equal(adjacentQuestion(list, 2, 1), questions[3]);
+  assert.equal(adjacentQuestion(list, 4, -1), questions[0]);
+  assert.equal(adjacentQuestion(list, 4, 1), undefined);
+  assert.equal(adjacentQuestion([], 1, 1), undefined);
+  assert.deepEqual(progressStats(state, list), progressStats(emptyState()));
+  assert.equal(progressStats(state, questions).wrongCount, 1);
+  assert.equal(progressStats(state, questions).incorrect, 1);
 });

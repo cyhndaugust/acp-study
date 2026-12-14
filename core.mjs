@@ -60,10 +60,12 @@ export function questionStatus(state, id) {
   return record ? record.correct ? 'correct' : 'wrong' : state.skipped[id] !== undefined ? 'skipped' : 'unanswered';
 }
 
-export function progressStats(state) {
-  const records = Object.values(state.answers);
+export function progressStats(state, questions) {
+  const ids = questions?.map(q => q.id);
+  const records = ids ? ids.map(id => state.answers[id]).filter(Boolean) : Object.values(state.answers);
+  const count = entries => ids ? ids.filter(id => Object.hasOwn(entries, id)).length : Object.keys(entries).length;
   const correct = records.filter(record => record.correct).length;
-  return { answered: records.length, correct, incorrect: records.length - correct, skipped: Object.keys(state.skipped).length, wrongCount: Object.keys(state.wrong).length };
+  return { answered: records.length, correct, incorrect: records.length - correct, skipped: count(state.skipped), wrongCount: count(state.wrong) };
 }
 
 export function jumpToQuestion(state, position, total, now = Date.now()) {

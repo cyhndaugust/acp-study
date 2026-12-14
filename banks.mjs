@@ -185,3 +185,26 @@ export function updateBank(storage, bank, name, selection, original, currentNumb
   applyChanges(storage, changes);
   return updated;
 }
+
+export const EXCLUDED_KEY = 'acp-study:excluded:v1';
+
+export function originalNumber(q) {
+  return q.originalNumber ?? q.comparison?.originalNumber ?? q.number;
+}
+
+export function loadExcluded(storage) {
+  const entries = JSON.parse(storage.getItem(EXCLUDED_KEY) ?? '[]');
+  if (!Array.isArray(entries) || !entries.every(entry => Array.isArray(entry) &&
+      Number.isInteger(entry[0]) && entry[0] > 0 && entry[0] <= QUESTION_BANKS[0].count &&
+      typeof entry[1] === 'string')) throw new Error('不背列表记录无效');
+  return new Map(entries);
+}
+
+// 保留完整题库的题号和位置，地图可以直接打开不背题。
+export function practiceQuestions(bank, excluded) {
+  return bank.filter(q => !excluded.has(originalNumber(q)));
+}
+
+export function adjacentQuestion(list, number, delta) {
+  return delta > 0 ? list.find(q => q.number > number) : list.findLast(q => q.number < number);
+}

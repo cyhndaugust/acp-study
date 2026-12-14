@@ -311,3 +311,16 @@ dialog p.subtle { font-size: .875rem; }
 .bank-fields input[type="checkbox"] { display: inline-block; width: auto; accent-color: var(--red); }
 .button.danger { color: var(--red); border-color: #dbb4ae; }
 .button.danger:hover { background: #fff1ee; }
+
+.collections { display: flex; gap: 8px; }
+.excluded-content { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.excluded-content strong { display: block; margin-bottom: 6px; font-size: .8125rem; color: var(--muted); }
+.map-number.excluded { background: #e2e4e7; border-color: #d2d5da; color: #646973; }
+.map-number.excluded span { text-decoration: line-through; }
+.map-number.excluded i { color: inherit; background: transparent; }
+.map-number.excluded:hover { border-color: #858b94; }
+@media (max-width: 540px) {
+  .tabs { flex-wrap: wrap; gap: 0 14px; }
+  .progress-summary { padding: 5px 0; }
+  .tab span { margin-left: 1px; }
+}
