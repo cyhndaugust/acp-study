@@ -197,6 +197,8 @@ test('编辑分组保留当前题、答案、草稿、错题和笔记，清理�
   storage.setItem(first.notesKey, JSON.stringify(notes));
   const next = emptyState();
   next.wrong[three.id] = { reason: 'manual', addedAt: 123 };
+  next.drill.currentId = three.id;
+  submitAnswer(next.drill, three, three.answer);
   next.drafts[four.id] = four.answer;
   storage.setItem(second.storageKey, JSON.stringify(next));
   const lastNotes = emptyNotesStore();
@@ -210,6 +212,9 @@ test('编辑分组保留当前题、答案、草稿、错题和笔记，清理�
   assert.equal(right.answers[one.id].correct, true);
   assert.deepEqual(right.drafts, { [four.id]: four.answer });
   assert.deepEqual(left.wrong, next.wrong);
+  assert.equal(left.drill.currentId, three.id);
+  assert.equal(left.drill.answers[three.id].correct, true);
+  assert.deepEqual(right.drill.answers, {});
   assert.deepEqual(left.answers, {});
   assert.equal(getNote(JSON.parse(storage.getItem(first.notesKey)), five.id, 'A'), '选项笔记');
   assert.equal(getNote(JSON.parse(storage.getItem(second.notesKey)), one.id), '第一题');

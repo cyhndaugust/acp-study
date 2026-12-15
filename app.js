@@ -1,4 +1,4 @@
-import { emptyState, submitAnswer, confirmMissingImage, canAdvance, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, restoreState, migrateLegacy } from './core.mjs';
+import { emptyState, nextDrillQuestion, restartDrill, submitAnswer, confirmMissingImage, canAdvance, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, restoreState, migrateLegacy } from './core.mjs';
 import { NOTE_LIMIT, emptyNotesStore, getNote, countNotes, setNote, restoreNotesStore, mergeNotesStores } from './notes.mjs';
 import {
   EXCLUDED_KEY, loadExcluded, originalNumber, practiceQuestions, adjacentQuestion,
@@ -159,13 +159,23 @@ function focusNoteEditor() {
   field.scrollIntoView({ block: 'nearest', behavior: 'auto' });
 }
 
+const inWrong = () => view === 'wrong-list' || view === 'drill' || view === 'review';
+const activeRound = () => view === 'drill' || view === 'wrong-list' ? state.drill : state;
+
 function currentQuestion() {
+  if (view === 'drill') return bank.find(q => q.id === state.drill.currentId);
   if (view === 'review') return bank.find(q => q.id === reviewId);
+  if (view === 'wrong-list') return undefined;
   if (practice.length || inspecting) return bank[state.position];
 }
 
 function wrongQuestions() {
   return practice.filter(q => state.wrong[q.id]);
+}
+
+function navigationList() {
+  if (view === 'review') return wrongQuestions().filter(q => canAdvance(state, q));
+  return inWrong() ? wrongQuestions() : practice;
 }
 
 function resumePractice() {
@@ -177,7 +187,7 @@ function resumePractice() {
 
 function refreshPractice() {
   practice = practiceQuestions(bank, excluded);
-  if (view === 'review' && isExcluded(currentQuestion())) view = 'wrong-list';
+  if ((view === 'drill' || view === 'review') && !navigationList().includes(currentQuestion())) view = 'wrong-list';
   resumePractice();
 }
 
@@ -403,6 +413,14 @@ async function switchBank(id, index, recordsChanged = false) {
     view = inFavorites() && (!initial || !bank.length || view === 'favorite-list') ? 'favorite-list' : 'sequence';
     reviewId = ''; wrongLimit = 20; mapFilter = 'all'; mapRange = 'all';
     modal.close(); load(); loadNotes(); refreshPractice();
+    if (initial) {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem('acp-study:wrong-view'));
+        if (saved?.key === activeBank.storageKey) {
+          view = saved.view === 'drill' && wrongQuestions().some(q => q.id === state.drill.currentId) ? 'drill' : 'wrong-list';
+        }
+      } catch { /* 禁用会话存储时仍可从错题集续刷。 */ }
+    }
     if (!inFavorites()) previousBankId = activeBank.id;
     try {
       if (!inFavorites()) localStorage.setItem(ACTIVE_BANK_KEY, activeBank.id);
@@ -418,33 +436,36 @@ async function switchBank(id, index, recordsChanged = false) {
 }
 
 function header() {
-  const stats = progressStats(state, practice);
-  const inWrong = view === 'wrong-list' || view === 'review';
+  const list = inWrong() ? wrongQuestions() : practice;
+  const stats = progressStats(inWrong() ? state.drill : state, list);
+  const restartButton = inWrong()
+    ? btn('重刷错题', 'ask-restart-drill', '', 'toolbar-button', list.length ? '' : 'disabled')
+    : btn(inFavorites() ? '重刷收藏' : activeBank.numbers ? '重刷本组' : '重新开始', 'ask-restart', '', 'toolbar-button', !practice.length && inFavorites() ? 'disabled' : '');
   const completed = stats.answered + stats.skipped;
   const tab = (action, label, active, count) => `<button data-action="${action}" class="tab ${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''}>${label}${count === undefined ? '' : ` <span>${count}</span>`}</button>`;
-  return `<header class="page-header"><div><span class="page-eyebrow">每天一点，稳步掌握</span><h1>ACP 顺序刷题</h1></div><div class="header-actions">${bankSelector()}${btn('创建题库', 'open-bank', '', 'toolbar-button')}${btn(inFavorites() ? '重刷收藏' : activeBank.numbers ? '重刷本组' : '重新开始', 'ask-restart', '', 'toolbar-button', !practice.length && inFavorites() ? 'disabled' : '')}</div></header>
+  return `<header class="page-header"><div><span class="page-eyebrow">每天一点，稳步掌握</span><h1>ACP 顺序刷题</h1></div><div class="header-actions">${bankSelector()}${btn('创建题库', 'open-bank', '', 'toolbar-button')}${restartButton}</div></header>
     ${groupSelector()}
     <nav class="tabs" aria-label="刷题模式">
       ${tab('sequence', '顺序刷题', view === 'sequence' && !inFavorites())}
-      ${tab('wrong-list', '错题集', inWrong, stats.wrongCount)}
+      ${tab('wrong-list', '错题集', inWrong(), inWrong() ? list.length : stats.wrongCount)}
       ${tab('favorite-list', '收藏列表', inFavorites() && (view === 'sequence' || view === 'favorite-list'), favorites.size)}
       ${tab('excluded-list', '不背列表', view === 'excluded-list', excluded.size)}
-      <span class="progress-summary">${inFavorites() ? '收藏' : '本轮'}进度 ${completed} / ${practice.length}</span>
+      <span class="progress-summary">${inWrong() ? '错题练习' : inFavorites() ? '收藏' : '本轮'}进度 ${completed} / ${list.length}</span>
     </nav>
-    <section class="study-progress" aria-label="本轮学习进度"><div class="progress-track" role="progressbar" aria-label="已完成题目" aria-valuemin="0" aria-valuemax="${practice.length}" aria-valuenow="${completed}"><span style="width:${completed / (practice.length || 1) * 100}%"></span></div><div class="progress-stats"><span>已答 <strong>${stats.answered}</strong></span><span class="green">答对 ${stats.correct}</span><span class="red">答错 ${stats.incorrect}</span>${stats.skipped ? `<span>缺图未计分 ${stats.skipped}</span>` : ''}<span class="progress-rule">提交后锁定答案</span></div></section>
+    <section class="study-progress" aria-label="本轮学习进度"><div class="progress-track" role="progressbar" aria-label="已完成题目" aria-valuemin="0" aria-valuemax="${list.length}" aria-valuenow="${completed}"><span style="width:${completed / (list.length || 1) * 100}%"></span></div><div class="progress-stats"><span>已答 <strong>${stats.answered}</strong></span><span class="green">答对 ${stats.correct}</span><span class="red">答错 ${stats.incorrect}</span>${stats.skipped ? `<span>缺图未计分 ${stats.skipped}</span>` : ''}<span class="progress-rule">提交后锁定答案</span></div></section>
     <div id="storage-warning" class="notice warning" role="alert" ${storageError ? '' : 'hidden'}>${esc(storageError)}</div>
     <div id="note-storage-warning" class="notice warning" role="alert" ${noteStorageError ? '' : 'hidden'}><span data-note-warning-text>${esc(noteStorageError)}</span> ${btn('下载旧笔记并重建', 'recover-notes', '', 'sm', blockedNoteRaw === null ? 'hidden' : '')}</div>`;
 }
 
 function questionMap() {
   const active = currentQuestion()?.id;
-  const variantCount = bank.filter(isVariantQuestion).length;
+  const variantCount = (inWrong() ? navigationList() : bank).filter(isVariantQuestion).length;
   const filters = [['all', '全部'], ['unanswered', '未答'], ['wrong', '答错'], ...(variantCount ? [['variant', '差异题']] : [])];
-  return `<aside class="map-sidebar" aria-label="题库地图"><details id="question-map" class="question-map" ${mapOpen ? 'open' : ''}><summary>题库地图</summary>
+  return `<aside class="map-sidebar" aria-label="题库地图"><details id="question-map" class="question-map" ${mapOpen ? 'open' : ''}><summary>${inWrong() ? (view === 'review' ? '原记录地图' : '错题地图') : '题库地图'}</summary>
     <div class="map-controls"><label class="map-jump-label">跳至题号<div class="map-jump"><input id="jump-number" type="number" min="1" max="${bank.length}" inputmode="numeric" placeholder="1–${bank.length}" aria-label="跳转题号">${btn('前往', 'jump-number', '', 'sm')}</div></label><label class="map-range-label">题号范围<select id="map-range"><option value="all" ${mapRange === 'all' ? 'selected' : ''}>全部题目</option>${Array.from({ length: Math.ceil(bank.length / 100) }, (_, i) => `<option value="${i}" ${mapRange === String(i) ? 'selected' : ''}>${i * 100 + 1}–${Math.min((i + 1) * 100, bank.length)} 题</option>`).join('')}</select></label></div>
     <div class="map-filters" role="group" aria-label="题目筛选">${filters.map(([value, label]) => `<button data-action="map-filter" data-value="${value}" aria-pressed="${mapFilter === value}">${label}</button>`).join('')}</div>
     <div class="map-legend"><span><i class="map-type single" aria-hidden="true"></i>单选</span><span><i class="map-type multiple" aria-hidden="true"></i>多选</span><span class="green">✓ 对</span><span class="red">× 错</span>${variantCount ? `<span class="map-variant-legend"><i aria-hidden="true">◆</i>差异题 ${variantCount}</span>` : ''}</div>
-    <div class="map-grid" role="group" aria-label="题号与答题状态">${mapNumbers(active)}</div><p class="map-hint">${variantCount ? '◆ 与 1396 题库不完全一致。' : ''}灰底划线为不背题，可点击作答</p></details></aside>`;
+    <div class="map-grid" role="group" aria-label="题号与答题状态">${mapNumbers(active)}</div><p class="map-hint">${variantCount ? '◆ 与 1396 题库不完全一致。' : ''}${inWrong() ? '按题库题号显示，跳过不背题' : '灰底划线为不背题，可点击作答'}</p></details></aside>`;
 }
 
 function isVariantQuestion(q) {
@@ -452,12 +473,14 @@ function isVariantQuestion(q) {
 }
 
 function matchesMapFilter(q) {
-  return mapFilter === 'all' || !isExcluded(q) && (mapFilter === 'variant' ? isVariantQuestion(q) : questionStatus(state, q.id) === mapFilter);
+  return mapFilter === 'all' || !isExcluded(q) && (mapFilter === 'variant' ? isVariantQuestion(q) : questionStatus(activeRound(), q.id) === mapFilter);
 }
 
 function mapNumbers(active) {
-  return bank.map((q, index) => {
-      const status = questionStatus(state, q.id), current = q.id === active;
+  const questions = inWrong() ? navigationList() : bank;
+  return questions.map(q => {
+      const index = q.number - 1;
+      const status = questionStatus(activeRound(), q.id), current = q.id === active;
       if (!matchesMapFilter(q)) return '';
       if (mapRange !== 'all' && Math.floor(index / 100) !== Number(mapRange)) return '';
       const type = q.type === 'multiple' ? '多选' : '单选';
@@ -514,7 +537,7 @@ function updateSubmitButton() {
   const q = currentQuestion(), button = document.querySelector('[data-action="submit"]');
   if (!q || !button) return;
   const ready = questionImageReady(q);
-  button.disabled = !ready || !state.drafts[q.id]?.length;
+  button.disabled = !ready || !activeRound().drafts[q.id]?.length;
   button.querySelector('span').textContent = ready ? '提交答案' : '原图加载中…';
   button.querySelector('kbd').hidden = !ready;
 }
@@ -528,16 +551,19 @@ function actionButton(label, action, value, keys, style = '', disabled = false) 
 
 function questionView(q) {
   if (!q) return `<section class="card empty"><h2>当前范围内的题目均已加入不背</h2><p>可以从地图点选题目作答，或移出不背列表后继续练习。</p>${btn('查看不背列表', 'excluded-list')}</section>`;
-  const record = state.answers[q.id], status = questionStatus(state, q.id);
-  const show = canAdvance(state, q);
-  const selected = record?.selected || state.drafts[q.id] || [];
-  const list = view === 'review' ? wrongQuestions() : practice;
+  const round = activeRound();
+  const record = round.answers[q.id], status = questionStatus(round, q.id);
+  const show = canAdvance(round, q);
+  const selected = record?.selected || round.drafts[q.id] || [];
+  const list = navigationList();
   const previous = adjacentQuestion(list, q.number, -1), next = adjacentQuestion(list, q.number, 1);
   const hidden = isExcluded(q);
   const key = favoriteKey(q), saved = favorites.has(key);
   const favoriteButton = btn(`<span aria-hidden="true">${saved ? '★' : '☆'}</span> ${saved ? '取消收藏' : '收藏'}`, 'toggle-favorite', key, 'collection-button favorite-button', `aria-pressed="${saved}"`);
   let primaryAction;
-  if (show && inFavorites() && view === 'sequence' && !next) {
+  if (show && inWrong() && !next) {
+    primaryAction = actionButton('返回错题集', 'wrong-list', '', 'Enter', 'primary');
+  } else if (show && inFavorites() && view === 'sequence' && !next) {
     primaryAction = actionButton('返回收藏列表', 'favorite-list', '', 'Enter', 'primary');
   } else if (show && activeBank.numbers && view === 'sequence' && !next) {
     primaryAction = btn('再刷本组', 'ask-restart', '', 'primary');
@@ -546,9 +572,9 @@ function questionView(q) {
   else if (q.missingImage) primaryAction = btn('确认缺图', 'confirm-missing', q.id, 'primary');
   else primaryAction = actionButton('提交答案', 'submit', '', 'Enter', 'primary', !selected.length);
   if (hidden && !show && next) primaryAction = actionButton('下一题', 'step', 1, 'ArrowRight') + primaryAction;
-  return `${view === 'review' ? `<div class="review-heading">${btn('返回错题集', 'wrong-list', '', 'text-button')}<span>错题复习 ${list.indexOf(q) + 1} / ${list.length}</span></div>` : ''}
+  return `${inWrong() ? `<div class="review-heading">${btn('返回错题集', 'wrong-list', '', 'text-button')}<span>${view === 'review' ? '原答题记录' : '错题练习'} ${list.indexOf(q) + 1} / ${list.length}</span></div>` : ''}
     ${inFavorites() && view === 'sequence' ? `<div class="review-heading">${btn('返回收藏列表', 'favorite-list', '', 'text-button')}<span>收藏练习${q.variantNumber ? ` · 701 差异题 ${q.variantNumber}` : ''}</span></div>` : ''}
-    <section class="card question-card"><div class="question-meta"><div class="question-labels"><span class="question-number">第 ${q.number} 题 <span class="subtle">/ ${bank.length}</span></span>${q.originalNumber ? `<span class="tag">原题号 ${q.originalNumber}</span>` : ''}<span class="tag">${q.type === 'multiple' ? '多选' : '单选'}</span><span class="status ${status}">${statusText[status]}</span><span class="note-count" data-question-note-count ${countNotes(notes, q.id) ? '' : 'hidden'}>笔记 ${countNotes(notes, q.id)}</span></div><div class="collections">${favoriteButton}${btn(state.wrong[q.id] ? '移出错题集' : '加入错题集', 'toggle-wrong', q.id, `collection-button ${state.wrong[q.id] ? 'saved' : ''}`)}${btn(hidden ? '移出不背' : '加入不背', 'toggle-excluded', originalNumber(q), `collection-button ${hidden ? 'saved' : ''}`)}</div></div>
+    <section class="card question-card"><div class="question-meta"><div class="question-labels"><span class="question-number">第 ${q.number} 题 <span class="subtle">/ ${bank.length}</span></span>${q.originalNumber ? `<span class="tag">原题号 ${q.originalNumber}</span>` : ''}<span class="tag">${q.type === 'multiple' ? '多选' : '单选'}</span><span class="status ${status}">${statusText[status]}</span><span class="note-count" data-question-note-count ${countNotes(notes, q.id) ? '' : 'hidden'}>笔记 ${countNotes(notes, q.id)}</span></div><div class="collections">${favoriteButton}${btn(view === 'drill' && record?.correct ? '已掌握，移出错题集' : state.wrong[q.id] ? '移出错题集' : '加入错题集', 'toggle-wrong', q.id, `collection-button ${state.wrong[q.id] ? 'saved' : ''}`)}${btn(hidden ? '移出不背' : '加入不背', 'toggle-excluded', originalNumber(q), `collection-button ${hidden ? 'saved' : ''}`)}</div></div>
     <h2 class="question-stem">${esc(q.stem)}</h2>
     ${q.image && !q.missingImage ? `<figure class="question-image"><a href=".${esc(q.image)}" target="_blank" rel="noopener noreferrer" aria-label="查看第 ${q.number} 题原图（新窗口打开）"><img src=".${esc(q.image)}" data-question-image="${esc(q.id)}" alt="第 ${q.number} 题的原题图片" decoding="async"></a><figcaption>点击图片查看原图，可放大阅读代码</figcaption></figure>` : ''}
     ${q.missingImage ? `<p class="notice warning">${record ? '原图未能加载，请刷新页面后重试。' : '这道题的原图未能加载，暂不计分。请刷新重试，或确认缺图后查看讲解并继续。'}</p>` : ''}
@@ -587,14 +613,24 @@ function explanation(q, record) {
     <ul class="option-analysis">${content.optionNotes.map(note => `<li><span class="analysis-key ${note.chosen ? 'chosen' : ''}">${esc(note.key)} · 题库${note.chosen ? '应选' : '不选'}</span><div><p>${esc(note.text)}</p></div></li>`).join('')}</ul>
     ${sourceDetails(content.evidence, '原理来源')}</section>
     <section class="concept-intro"><h3><span class="section-index">02</span>概念简介 <span class="concept-count">${content.conceptIds.length} 个概念</span></h3><dl>${content.conceptIds.map(id => { const concept = teachingData.glossary[id]; return `<div class="concept-entry"><dt>${esc(concept.term)}</dt><dd>${esc(concept.definition)}${sourceDetails(concept.evidence, concept.sourceKind === 'course' ? '项目课程' : concept.sourceKind === 'mixed' ? '课程与补充' : '补充来源')}</dd></div>`; }).join('')}</dl></section>
-    <div class="reading-actions">${view === 'review' && record?.correct && state.wrong[q.id] ? btn('已掌握，移出错题集', 'toggle-wrong', q.id) : ''}</div></section>`;
+    <div class="reading-actions">${view === 'review' ? btn('练习此题', 'drill', q.id) : ''}</div></section>`;
 }
 
 function wrongList() {
   const list = wrongQuestions();
-  if (!list.length) return `<section class="card empty"><h2>暂无错题</h2>${btn('继续顺序刷题', 'sequence', '', 'primary')}</section>`;
-  return `<section class="card wrong-card"><div class="wrong-heading"><h2>错题集 <span class="subtle">${list.length} 题</span></h2>${btn('复习错题', 'review', list[0].id, 'primary')}</div>
-    <div class="wrong-list">${list.slice(0, wrongLimit).map(q => `<div class="wrong-row"><button class="wrong-question" data-action="review" data-value="${esc(q.id)}"><span class="wrong-row-meta"><strong>第 ${q.number} 题${q.originalNumber ? ` · 原题号 ${q.originalNumber}` : ''}</strong><span class="status ${questionStatus(state, q.id)}">${statusText[questionStatus(state, q.id)]}</span>${state.wrong[q.id].reason === 'manual' ? '<span class="subtle">手动加入</span>' : ''}</span><span class="wrong-stem">${esc(q.stem)}</span></button>${btn('移出', 'toggle-wrong', q.id, 'sm')}</div>`).join('')}</div>
+  if (!list.length) return `<section class="card empty"><h2>暂无错题</h2>${inFavorites() ? btn('返回收藏列表', 'favorite-list', '', 'primary') : btn('继续顺序刷题', 'sequence', '', 'primary')}</section>`;
+  const start = nextDrillQuestion(state.drill, list);
+  const action = start ? btn(state.drill.currentId ? '继续刷题' : '开始刷题', 'drill', start.id, 'primary')
+    : btn('重刷错题', 'ask-restart-drill', '', 'primary');
+  return `<section class="card wrong-card"><div class="wrong-heading"><h2>错题集 <span class="subtle">${list.length} 题</span></h2>${action}</div>
+    <p class="subtle">${start ? '点击题干重新作答，点击「原记录」查看之前的答案和解析。' : '本轮错题已练完。点击题干查看本轮解析，或重刷错题。'}答对后可手动移出。</p>
+    <div class="wrong-list">${list.slice(0, wrongLimit).map(q => {
+      const status = questionStatus(state.drill, q.id);
+      return `<div class="wrong-row"><button class="wrong-question" data-action="drill" data-value="${esc(q.id)}">
+        <span class="wrong-row-meta"><strong>第 ${q.number} 题${q.originalNumber ? ` · 原题号 ${q.originalNumber}` : ''}</strong><span class="status ${status}">${statusText[status]}</span>${state.wrong[q.id].reason === 'manual' ? '<span class="subtle">手动加入</span>' : ''}</span>
+        <span class="wrong-stem">${esc(q.stem)}</span></button>
+        <div class="wrong-actions">${canAdvance(state, q) ? btn('原记录', 'review', q.id, 'sm') : ''}${btn('移出', 'toggle-wrong', q.id, 'sm')}</div></div>`;
+    }).join('')}</div>
     ${list.length > wrongLimit ? btn('再显示 20 道', 'more-wrong', '', 'load-more') : ''}</section>`;
 }
 
@@ -610,7 +646,6 @@ function renderQuestionNavigation(preserveScroll, { modeChanged = false, fromMap
   const mapTop = document.querySelector('.map-grid').scrollTop;
   app.style.minHeight = `calc(100dvh + ${top}px)`;
   if (modeChanged) {
-    // 从错题集点选地图会切回顺序刷题，同时更新模式标签。
     render();
     revealMapCurrent();
   } else {
@@ -641,22 +676,27 @@ window.addEventListener('scroll', () => {
   window.scrollTo(0, top);
 }, { passive: true });
 
-function beginReview(id, { preserveScroll = false } = {}) {
-  const q = bank.find(q => q.id === id); if (!q) return;
-  if (!canOpenQuestion(q)) return;
-  view = 'review'; reviewId = id;
+function openWrongQuestion(id, mode, { preserveScroll = false, fromMap = false } = {}) {
+  const q = wrongQuestions().find(q => q.id === id);
+  if (!q || (mode === 'review' && !canAdvance(state, q))) {
+    toast('该题不在当前错题范围内。'); return;
+  }
+  const modeChanged = mode !== view;
+  view = mode;
+  if (mode === 'review') reviewId = id;
+  else { state.drill.currentId = id; save(); }
   showMapQuestion(q);
-  renderQuestionNavigation(preserveScroll);
+  renderQuestionNavigation(preserveScroll, { modeChanged, fromMap });
+  document.querySelector('#main')?.focus({ preventScroll: true });
 }
 
 function step(delta) {
   const q = currentQuestion();
   if (!q) return;
-  if (delta > 0 && !isExcluded(q) && !canAdvance(state, q)) { toast('请先提交当前题，缺图题请先确认缺图。'); return; }
-  const next = adjacentQuestion(view === 'review' ? wrongQuestions() : practice, q.number, delta);
+  if (delta > 0 && !isExcluded(q) && !canAdvance(activeRound(), q)) { toast('请先提交当前题，缺图题请先确认缺图。'); return; }
+  const next = adjacentQuestion(navigationList(), q.number, delta);
   if (!next) return;
-  if (view === 'review') beginReview(next.id, { preserveScroll: true });
-  else navigateToQuestion(next.number - 1);
+  navigateToQuestion(next.number - 1);
 }
 
 function showMapQuestion(q) {
@@ -664,17 +704,13 @@ function showMapQuestion(q) {
   if (mapRange !== 'all') mapRange = String(Math.floor((q.number - 1) / 100));
 }
 
-function canOpenQuestion(target) {
-  const current = currentQuestion();
-  if (current && !isExcluded(current) && target.number > current.number && !canAdvance(state, current)) {
-    toast(`请先提交第 ${current.number} 题，再向后跳转。`); return false;
-  }
-  return true;
-}
-
 function navigateToQuestion(position, { fromMap = false } = {}) {
   const target = bank[position];
   if (!target) return;
+  if (inWrong()) {
+    openWrongQuestion(target.id, view === 'review' ? 'review' : 'drill', { preserveScroll: true, fromMap });
+    return;
+  }
   if (!jumpToQuestion(state, position, bank.length)) return;
   const modeChanged = view !== 'sequence';
   inspecting = isExcluded(target); view = 'sequence'; showMapQuestion(target); save();
@@ -737,22 +773,41 @@ document.addEventListener('click', event => {
       if (!inFavorites()) { void switchBank(FAVORITE_BANK.id); break; }
       view = action; render({ revealCurrent: true }); window.scrollTo(0, 0); break;
     case 'excluded-list':
-    case 'wrong-list': view = action; render({ revealCurrent: true }); window.scrollTo(0, 0); break;
+    case 'wrong-list': mapFilter = 'all'; mapRange = 'all'; view = action; render({ revealCurrent: true }); window.scrollTo(0, 0); break;
     case 'more-wrong': wrongLimit += 20; render(); break;
-    case 'review': beginReview(value); break;
+    case 'review':
+    case 'drill': openWrongQuestion(value, action); break;
+    case 'ask-restart-drill':
+      dialog('重刷错题？', '<p>仅清空当前错题练习的答案和草稿，保留错题、笔记和原答题进度。</p>', btn('取消', 'cancel') + btn('重刷错题', 'restart-drill', '', 'primary')); break;
+    case 'restart-drill': {
+      modal.close();
+      const list = wrongQuestions();
+      if (!list.length) break;
+      restartDrill(state, list);
+      mapFilter = 'all'; mapRange = 'all';
+      openWrongQuestion(list[0].id, 'drill'); break;
+    }
     case 'toggle-wrong': {
-      const list = wrongQuestions(), index = list.findIndex(q => q.id === value);
+      const removingCurrent = (view === 'drill' || view === 'review') && currentQuestion()?.id === value;
+      const index = removingCurrent ? navigationList().findIndex(q => q.id === value) : -1;
       const added = toggleWrong(state, value);
-      if (view === 'review' && !added && reviewId === value) {
-        const remaining = wrongQuestions();
-        if (remaining.length && canAdvance(state, currentQuestion())) { reviewId = remaining[Math.min(index, remaining.length - 1)].id; showMapQuestion(currentQuestion()); }
-        else view = 'wrong-list';
+      if (removingCurrent && !added) {
+        const remaining = navigationList();
+        const next = remaining[Math.min(index, remaining.length - 1)];
+        if (!next) view = 'wrong-list';
+        else {
+          if (view === 'review') reviewId = next.id;
+          else state.drill.currentId = next.id;
+          showMapQuestion(next);
+        }
       }
-      save(); render(); toast(added ? '已加入错题集' : '已移出错题集'); break;
+      save(); render({ revealCurrent: removingCurrent });
+      if (removingCurrent) window.scrollTo(0, 0);
+      toast(added ? '已加入错题集' : '已移出错题集'); break;
     }
     case 'confirm-missing': {
       const q = currentQuestion(); if (!q?.missingImage) break;
-      confirmMissingImage(state, q); save(); render();
+      confirmMissingImage(activeRound(), q); save(); render();
       document.querySelector('#answer-result')?.focus({ preventScroll: true });
       break;
     }
@@ -809,13 +864,14 @@ document.addEventListener('click', event => {
     }
     case 'submit': {
       const q = currentQuestion(); if (!q) break;
-      if (state.answers[q.id]) break;
+      const round = activeRound();
+      if (round.answers[q.id]) break;
       if (!questionImageReady(q)) { toast('请等待原图加载完成后再提交。'); break; }
       try {
-        const record = submitAnswer(state, q, state.drafts[q.id] || []);
+        const record = submitAnswer(round, q, round.drafts[q.id] || []);
         save(); render();
         document.querySelector('#answer-result')?.focus({ preventScroll: true });
-        if (!record.correct && !isExcluded(q)) toast('已自动收录到错题集');
+        if (view !== 'drill' && !record.correct && !isExcluded(q)) toast('已自动收录到错题集');
       } catch (error) { toast(error.message); }
       break;
     }
@@ -831,9 +887,10 @@ document.addEventListener('change', event => {
   if (event.target.id === 'map-range') { mapRange = event.target.value; refreshMap(); return; }
   if (event.target.name !== 'answer' || stale) return;
   const q = currentQuestion();
-  if (!q || q.missingImage || state.answers[q.id]) return;
-  state.drafts[q.id] = [...document.querySelectorAll('input[name="answer"]:checked')].map(input => input.value);
-  state.updatedAt = Date.now();
+  const round = activeRound();
+  if (!q || q.missingImage || round.answers[q.id]) return;
+  round.drafts[q.id] = [...document.querySelectorAll('input[name="answer"]:checked')].map(input => input.value);
+  round.updatedAt = Date.now();
   document.querySelectorAll('.option-shell').forEach(option => option.classList.toggle('selected', option.querySelector('input').checked));
   updateSubmitButton();
   save();
@@ -906,6 +963,8 @@ window.addEventListener('pagehide', () => {
   flushNoteSave();
   // 只在当前标签页恢复收藏视图，不覆盖常规题库的选择。
   try {
+    if (inWrong()) sessionStorage.setItem('acp-study:wrong-view', JSON.stringify({ key: activeBank.storageKey, view }));
+    else sessionStorage.removeItem('acp-study:wrong-view');
     if (inFavorites()) sessionStorage.setItem(FAVORITES_KEY, JSON.stringify({ previousBankId, view }));
     else sessionStorage.removeItem(FAVORITES_KEY);
   } catch { /* 仍可通过收藏列表恢复本地进度。 */ }

@@ -143,6 +143,7 @@ export function deleteBank(storage, bank) {
 function regroup(storage, bank, updated, original, currentNumber) {
   const changes = groupKeys(bank);
   const combined = emptyState(), notes = emptyNotesStore(), positions = new Set();
+  const drillPositions = new Set();
   for (let i = 0; i < bank.groupCount; i++) {
     const group = practiceGroup(bank, i);
     const questions = groupQuestions(original, group);
@@ -150,6 +151,8 @@ function regroup(storage, bank, updated, original, currentNumber) {
     if (progress !== null) {
       const state = restoreState(JSON.parse(progress), questions);
       for (const field of ['answers', 'drafts', 'wrong', 'skipped']) Object.assign(combined[field], state[field]);
+      for (const field of ['answers', 'drafts', 'skipped']) Object.assign(combined.drill[field], state.drill[field]);
+      drillPositions.add(state.drill.currentId);
       positions.add(group.groupNumbers[state.position]);
       combined.updatedAt = Math.max(combined.updatedAt, state.updatedAt);
     }
@@ -164,6 +167,7 @@ function regroup(storage, bank, updated, original, currentNumber) {
     combined.position = i === active ? currentIndex % updated.groupSize
       : Math.max(0, group.groupNumbers.findIndex(number => positions.has(number)));
     // 恢复函数按题目 ID 筛选，只写入新组中仍存在的记录。
+    combined.drill.currentId = questions.find(q => drillPositions.has(q.id))?.id ?? '';
     const state = restoreState(combined, questions);
     const store = restoreNotesStore(notes, questions);
     const hasProgress = state.position || [state.answers, state.drafts, state.wrong, state.skipped].some(items => Object.keys(items).length);

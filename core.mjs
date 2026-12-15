@@ -1,8 +1,30 @@
 export const STORAGE_KEY = 'acp-study:sequential:v2';
 export const LEGACY_STORAGE_KEY = 'acp-study:v1';
 
+function emptyRound() {
+  return { answers: {}, drafts: {}, skipped: {}, updatedAt: 0 };
+}
+
 export function emptyState() {
-  return { version: 2, position: 0, answers: {}, drafts: {}, skipped: {}, wrong: {}, updatedAt: 0 };
+  return { version: 2, position: 0, ...emptyRound(), wrong: {}, drill: { ...emptyRound(), currentId: '' } };
+}
+
+export function nextDrillQuestion(drill, list) {
+  const current = list.find(q => q.id === drill.currentId);
+  return list.find(q => q.number >= (current?.number ?? 1) && !canAdvance(drill, q))
+    ?? list.find(q => !canAdvance(drill, q));
+}
+
+function clearDrillQuestion(drill, id) {
+  delete drill.answers[id];
+  delete drill.drafts[id];
+  delete drill.skipped[id];
+  if (drill.currentId === id) drill.currentId = '';
+}
+
+export function restartDrill(state, list) {
+  for (const q of list) clearDrillQuestion(state.drill, q.id);
+  state.drill.currentId = list[0]?.id ?? '';
 }
 
 export function sameAnswer(selected, expected) {
@@ -31,7 +53,7 @@ function recordAnswer(state, question, selected, now) {
   state.answers[question.id] = record;
   delete state.drafts[question.id];
   delete state.skipped[question.id];
-  if (!record.correct) state.wrong[question.id] = { reason: 'wrong', addedAt: state.wrong[question.id]?.addedAt || now };
+  if (!record.correct && state.wrong) state.wrong[question.id] = { reason: 'wrong', addedAt: state.wrong[question.id]?.addedAt || now };
   state.updatedAt = now;
   return record;
 }
@@ -49,8 +71,10 @@ export function canAdvance(state, question) {
 }
 
 export function toggleWrong(state, questionId, now = Date.now()) {
-  if (state.wrong[questionId]) delete state.wrong[questionId];
-  else state.wrong[questionId] = { reason: 'manual', addedAt: now };
+  if (state.wrong[questionId]) {
+    delete state.wrong[questionId];
+    clearDrillQuestion(state.drill, questionId);
+  } else state.wrong[questionId] = { reason: 'manual', addedAt: now };
   state.updatedAt = now;
   return Boolean(state.wrong[questionId]);
 }
@@ -65,7 +89,7 @@ export function progressStats(state, questions) {
   const records = ids ? ids.map(id => state.answers[id]).filter(Boolean) : Object.values(state.answers);
   const count = entries => ids ? ids.filter(id => Object.hasOwn(entries, id)).length : Object.keys(entries).length;
   const correct = records.filter(record => record.correct).length;
-  return { answered: records.length, correct, incorrect: records.length - correct, skipped: count(state.skipped), wrongCount: count(state.wrong) };
+  return { answered: records.length, correct, incorrect: records.length - correct, skipped: count(state.skipped), wrongCount: count(state.wrong ?? {}) };
 }
 
 export function jumpToQuestion(state, position, total, now = Date.now()) {
@@ -77,16 +101,32 @@ export function jumpToQuestion(state, position, total, now = Date.now()) {
 
 export function restartProgress(state, now = Date.now()) {
   // 重新开始只清空本轮状态；错题集由用户单独管理，避免误删。
-  return { ...emptyState(), wrong: structuredClone(state.wrong), updatedAt: now };
+  return { ...emptyState(), wrong: structuredClone(state.wrong), drill: structuredClone(state.drill), updatedAt: now };
 }
 
 export function restoreState(input, bank) {
   if (!input || input.version !== 2 || !Number.isInteger(input.position) || input.position < 0 || input.position >= bank.length) throw new Error('进度格式不正确');
-  const object = value => value && typeof value === 'object' && !Array.isArray(value);
-  if (!object(input.answers) || !object(input.drafts) || !object(input.wrong)) throw new Error('进度记录不完整');
-  if (input.skipped !== undefined && !object(input.skipped)) throw new Error('缺图确认记录无法读取');
+  if (!isRecord(input.wrong)) throw new Error('错题记录不完整');
   const state = emptyState();
   state.position = input.position;
+  restoreRound(input, state, bank);
+  for (const q of bank) {
+    const wrong = input.wrong[q.id];
+    if (wrong) state.wrong[q.id] = { reason: wrong.reason === 'wrong' ? 'wrong' : 'manual', addedAt: Number.isFinite(wrong.addedAt) ? wrong.addedAt : 0 };
+  }
+  if (input.drill !== undefined) {
+    const questions = bank.filter(q => state.wrong[q.id]);
+    restoreRound(input.drill, state.drill, questions);
+    if (questions.some(q => q.id === input.drill.currentId)) state.drill.currentId = input.drill.currentId;
+  }
+  return state;
+}
+
+const isRecord = value => value && typeof value === 'object' && !Array.isArray(value);
+
+function restoreRound(input, state, bank) {
+  if (!isRecord(input) || !isRecord(input.answers) || !isRecord(input.drafts)) throw new Error('进度记录不完整');
+  if (input.skipped !== undefined && !isRecord(input.skipped)) throw new Error('缺图确认记录无法读取');
   state.updatedAt = Number.isFinite(input.updatedAt) ? input.updatedAt : 0;
   for (const q of bank) {
     const a = input.answers[q.id];
@@ -106,10 +146,7 @@ export function restoreState(input, bank) {
       // 原图补齐后恢复为未答，保留其他题的作答和错题，避免旧确认继续锁定此题。
       if (q.missingImage) state.skipped[q.id] = skippedAt;
     }
-    const wrong = input.wrong[q.id];
-    if (wrong) state.wrong[q.id] = { reason: wrong.reason === 'wrong' ? 'wrong' : 'manual', addedAt: Number.isFinite(wrong.addedAt) ? wrong.addedAt : 0 };
   }
-  return state;
 }
 
 export function migrateLegacy(input, bank) {

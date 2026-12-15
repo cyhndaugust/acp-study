@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolveCourseRoot, validateEvidence } from '../scripts/course-source.mjs';
-import { emptyState, sameAnswer, submitAnswer, confirmMissingImage, canAdvance, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, restoreState, migrateLegacy } from '../core.mjs';
+import { nextDrillQuestion, restartDrill, emptyState, sameAnswer, submitAnswer, confirmMissingImage, canAdvance, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, restoreState, migrateLegacy } from '../core.mjs';
 
 const bank = JSON.parse(await readFile(new URL('../data/questions.json', import.meta.url)));
 const teaching = JSON.parse(await readFile(new URL('../data/explanations.json', import.meta.url)));
@@ -201,6 +201,50 @@ test('旧版记录迁移：忽略迁移题，保留原题最近状态、错题�
   assert.equal(migrated.wrong[multiple.id].reason, 'manual');
   assert.equal(bank[migrated.position].id, multiple.id);
   assert.equal(JSON.stringify(legacy), before);
+});
+
+test('旧进度可直接练错题，答对不自动移出，两轮重刷互不影响', () => {
+  const old = emptyState();
+  delete old.drill;
+  old.position = 12;
+  submitAnswer(old, single, [wrongChoice], now);
+  const s = restoreState(old, bank);
+  assert.equal(canAdvance(s.drill, single), false);
+  submitAnswer(s.drill, single, single.answer, now + 1);
+  assert.equal(questionStatus(s.drill, single.id), 'correct');
+  assert.ok(s.wrong[single.id]);
+  assert.throws(() => submitAnswer(s.drill, single, single.answer), /已提交/);
+  assert.deepEqual(restartProgress(s).drill, s.drill);
+  restartDrill(s, [single]);
+  assert.equal(canAdvance(s.drill, single), false);
+  assert.deepEqual(s.answers, old.answers);
+  assert.equal(s.position, 12);
+  assert.deepEqual(s.wrong, old.wrong);
+});
+
+test('错题续刷按 ID 恢复，保留独立草稿、判分和缺图确认，移出后清理', () => {
+  const s = emptyState(), list = [single, multiple, missing];
+  for (const q of list) toggleWrong(s, q.id);
+  s.drill.currentId = multiple.id;
+  s.drill.drafts[multiple.id] = [multiple.answer[0]];
+  confirmMissingImage(s.drill, missing);
+  assert.equal(nextDrillQuestion(s.drill, list), multiple);
+  submitAnswer(s.drill, single, [wrongChoice]);
+  assert.equal(s.wrong[single.id].reason, 'manual');
+  const restored = restoreState(JSON.parse(JSON.stringify(s)), [...bank, missing]);
+  assert.equal(restored.drill.currentId, multiple.id);
+  assert.deepEqual(restored.drill.drafts, s.drill.drafts);
+  assert.equal(questionStatus(restored.drill, single.id), 'wrong');
+  assert.equal(canAdvance(restored.drill, missing), true);
+  assert.deepEqual(restored.drafts, {});
+  assert.deepEqual(restored.answers, {});
+  toggleWrong(restored, multiple.id);
+  assert.equal(restored.drill.currentId, '');
+  assert.deepEqual(restored.drill.drafts, {});
+  assert.equal(nextDrillQuestion(restored.drill, [single, missing]), undefined);
+  toggleWrong(restored, single.id);
+  toggleWrong(restored, single.id);
+  assert.equal(canAdvance(restored.drill, single), false);
 });
 
 test('损坏缓存拒绝恢复，避免把非法状态显示成进度', () => {
