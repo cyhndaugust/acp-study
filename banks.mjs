@@ -186,6 +186,48 @@ export function updateBank(storage, bank, name, selection, original, currentNumb
   return updated;
 }
 
+export const FAVORITES_KEY = 'acp-study:favorites:v1';
+export const FAVORITE_BANK = {
+  id: 'favorites', label: '收藏练习',
+  storageKey: 'acp-study:favorites:sequential:v2', notesKey: 'acp-study:favorites:notes:v1',
+};
+
+// 完全相同的题按原题号合并；差异题可能有不同的选项和答案。
+export function favoriteKey(q) {
+  return q.comparison?.match === 'reviewed-variant' ? `701:${q.variantNumber ?? q.number}` : String(originalNumber(q));
+}
+
+export function loadFavorites(storage) {
+  const keys = JSON.parse(storage.getItem(FAVORITES_KEY) ?? '[]');
+  if (!Array.isArray(keys) || !keys.every(key => {
+    if (typeof key !== 'string' || !/^(701:)?[1-9]\d*$/.test(key)) return false;
+    return key.startsWith('701:') ? Number(key.slice(4)) <= QUESTION_BANKS[1].count : Number(key) <= QUESTION_BANKS[0].count;
+  })) throw new Error('收藏列表记录无效');
+  return new Set(keys);
+}
+
+export function setFavorite(storage, key, added) {
+  const favorites = loadFavorites(storage);
+  if (added) favorites.add(key);
+  else favorites.delete(key);
+  storage.setItem(FAVORITES_KEY, JSON.stringify([...favorites]));
+  return favorites;
+}
+
+export function favoriteQuestions(catalog, favorites) {
+  const byKey = new Map(catalog.map(q => [favoriteKey(q), q]));
+  return [...favorites].map((key, index) => {
+    const q = byKey.get(key);
+    if (!q) throw new Error('收藏题目未找到');
+    return { ...q, number: index + 1, originalNumber: originalNumber(q), variantNumber: q.comparison ? q.number : undefined };
+  });
+}
+
+export function favoritePosition(list, currentId, position) {
+  const index = list.findIndex(q => q.id === currentId);
+  return index >= 0 ? index : Math.max(0, Math.min(position, list.length - 1));
+}
+
 export const EXCLUDED_KEY = 'acp-study:excluded:v1';
 
 export function originalNumber(q) {

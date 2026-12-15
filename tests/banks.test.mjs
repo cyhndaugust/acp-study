@@ -5,6 +5,7 @@ import { EXCLUDED_KEY, loadExcluded, originalNumber, practiceQuestions, adjacent
 import { STORAGE_KEY, LEGACY_STORAGE_KEY, progressStats, emptyState, restoreState, submitAnswer, confirmMissingImage, restartProgress } from '../core.mjs';
 import { NOTES_STORAGE_KEY, emptyNotesStore, setNote, getNote, restoreNotesStore } from '../notes.mjs';
 import { sha256 } from '../scripts/course-source.mjs';
+import * as favorites from '../banks.mjs';
 
 const read = file => readFile(new URL('../' + file, import.meta.url), 'utf8');
 const original = JSON.parse(await read('data/questions.json'));
@@ -282,4 +283,46 @@ test('前后翻题跳过连续不背题，保留原答题与错题记录', () =>
   assert.deepEqual(progressStats(state, list), progressStats(emptyState()));
   assert.equal(progressStats(state, questions).wrongCount, 1);
   assert.equal(progressStats(state, questions).incorrect, 1);
+});
+
+test('收藏跨题库去重，701 差异题保留独立的题面、选项和原题号', () => {
+  const mapped = report.mappings.map((m, i) => ({ ...bank[i], comparison: { match: m.match, originalNumber: m.sourceNumber } }));
+  const exact = mapped.find(q => q.comparison.match === 'exact' && originalNumber(q) !== q.number);
+  const variant = mapped.find(q => q.comparison.match === 'reviewed-variant' && originalNumber(q) !== q.number);
+  const [custom] = groupQuestions(original, { groupNumbers: [originalNumber(exact)] });
+  const keys = new Set([exact, custom, variant, original[originalNumber(variant) - 1]].map(q => favorites.favoriteKey(q)));
+  assert.equal(keys.size, 3);
+  const list = favorites.favoriteQuestions([...original, ...mapped.filter(q => q.comparison.match === 'reviewed-variant')], keys);
+  assert.deepEqual(list.map(q => q.number), [1, 2, 3]);
+  assert.deepEqual(list.map(favorites.favoriteKey), [...keys]);
+  assert.equal(list[0].id, custom.id);
+  assert.equal(list[1].id, variant.id);
+  assert.equal(list[1].originalNumber, originalNumber(variant));
+  assert.equal(list[1].variantNumber, variant.number);
+  assert.deepEqual(list[1].options, variant.options);
+  assert.deepEqual(practiceQuestions(list, new Map([[originalNumber(variant), '']])), [list[0]]);
+});
+
+test('收藏按加入顺序持久化，重读后增删，不覆盖损坏的记录', () => {
+  const storage = bankStorage();
+  const [a, b] = original.map(q => favorites.favoriteKey(q));
+  assert.equal(favorites.loadFavorites(storage).size, 0);
+  for (const key of [b, a, b]) favorites.setFavorite(storage, key, true);
+  assert.deepEqual([...favorites.loadFavorites(storage)], [b, a]);
+  assert.deepEqual([...favorites.setFavorite(storage, b, false)], [a]);
+  storage.setItem(favorites.FAVORITES_KEY, '[null]');
+  assert.throws(() => favorites.setFavorite(storage, b, true), /收藏/);
+  assert.equal(storage.getItem(favorites.FAVORITES_KEY), '[null]');
+});
+
+test('收藏增删后按题目 ID 续刷，移出当前题优先接续下一题，允许空列表', () => {
+  const [a, b, c] = original;
+  assert.equal(favorites.favoritePosition([b, c], b.id, 1), 0);
+  assert.equal(favorites.favoritePosition([a, c], b.id, 1), 1);
+  assert.equal(favorites.favoritePosition([a], b.id, 1), 0);
+  assert.equal(favorites.favoritePosition([], b.id, 1), 0);
+  for (const definition of QUESTION_BANKS) {
+    assert.notEqual(favorites.FAVORITE_BANK.storageKey, definition.storageKey);
+    assert.notEqual(favorites.FAVORITE_BANK.notesKey, definition.notesKey);
+  }
 });

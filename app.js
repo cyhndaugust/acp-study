@@ -1,6 +1,11 @@
 import { emptyState, submitAnswer, confirmMissingImage, canAdvance, toggleWrong, questionStatus, progressStats, jumpToQuestion, restartProgress, restoreState, migrateLegacy } from './core.mjs';
 import { NOTE_LIMIT, emptyNotesStore, getNote, countNotes, setNote, restoreNotesStore, mergeNotesStores } from './notes.mjs';
-import { EXCLUDED_KEY, loadExcluded, originalNumber, practiceQuestions, adjacentQuestion, ACTIVE_BANK_KEY, QUESTION_BANKS, selectedBank, loadQuestionBank, CUSTOM_BANKS_KEY, updateBank, deleteBank, DEFAULT_GROUP_SIZE, parseSelection, customBanks, createBank, practiceGroup, groupQuestions } from './banks.mjs';
+import {
+  EXCLUDED_KEY, loadExcluded, originalNumber, practiceQuestions, adjacentQuestion,
+  ACTIVE_BANK_KEY, QUESTION_BANKS, selectedBank, loadQuestionBank, CUSTOM_BANKS_KEY, updateBank, deleteBank,
+  DEFAULT_GROUP_SIZE, parseSelection, customBanks, createBank, practiceGroup, groupQuestions,
+  FAVORITES_KEY, FAVORITE_BANK, loadFavorites, setFavorite, favoriteKey, favoriteQuestions, favoritePosition,
+} from './banks.mjs';
 
 const app = document.querySelector('#app');
 const modal = document.querySelector('#modal');
@@ -17,6 +22,10 @@ let mapFilter = 'all', mapRange = 'all';
 let notes = emptyNotesStore(), noteEditor = null, noteDeleteConfirm = false, noteSaveTimer = null;
 let noteSaveStatus = '已保存', noteStorageError = '', blockedNoteRaw = null;
 let activeBank = QUESTION_BANKS[0], switchingBank = false;
+let favorites = new Set(), favoriteCatalog, previousBankId = activeBank.id;
+const inFavorites = () => activeBank === FAVORITE_BANK;
+// 取消收藏不删除笔记或作答记录，再次收藏可继续使用。
+const recordQuestions = () => inFavorites() ? favoriteCatalog : bank;
 
 function toast(text) {
   const node = document.querySelector('#toast');
@@ -26,6 +35,7 @@ function toast(text) {
 
 function save() {
   if (blockedRaw !== null || stale) return;
+  if (inFavorites()) state.favoriteId = bank[state.position]?.id;
   try { localStorage.setItem(activeBank.storageKey, JSON.stringify(state)); storageError = ''; }
   catch { storageError = '浏览器未能保存进度，请允许本地存储后再继续。'; }
   const warning = document.querySelector('#storage-warning');
@@ -37,8 +47,11 @@ function load() {
   let raw;
   try {
     raw = localStorage.getItem(activeBank.storageKey);
-    if (raw) state = restoreState(JSON.parse(raw), bank);
-    else {
+    if (raw) {
+      const input = JSON.parse(raw);
+      state = restoreState(input, recordQuestions());
+      if (inFavorites()) state.position = favoritePosition(bank, input.favoriteId, state.position);
+    } else {
       const legacy = activeBank.legacyKey ? localStorage.getItem(activeBank.legacyKey) : null;
       if (legacy) { raw = legacy; state = migrateLegacy(JSON.parse(legacy), bank); }
     }
@@ -54,7 +67,7 @@ function loadNotes() {
   let raw;
   try {
     raw = localStorage.getItem(activeBank.notesKey);
-    if (raw) notes = restoreNotesStore(JSON.parse(raw), bank);
+    if (raw) notes = restoreNotesStore(JSON.parse(raw), recordQuestions());
   } catch {
     blockedNoteRaw = raw || null;
     noteStorageError = raw ? '笔记暂时无法读取，原记录已保留，请下载旧记录后重建。' : '浏览器存储不可用，笔记暂时无法保存。';
@@ -80,7 +93,7 @@ function saveNotes() {
   if (blockedNoteRaw !== null) { showNoteSaveStatus('暂未保存'); return false; }
   try {
     const raw = localStorage.getItem(activeBank.notesKey);
-    const remote = raw ? restoreNotesStore(JSON.parse(raw), bank) : emptyNotesStore();
+    const remote = raw ? restoreNotesStore(JSON.parse(raw), recordQuestions()) : emptyNotesStore();
     notes = mergeNotesStores(remote, notes);
     const serialized = JSON.stringify(notes);
     if (raw !== serialized) localStorage.setItem(activeBank.notesKey, serialized);
@@ -187,6 +200,46 @@ function toggleExcluded(number) {
   toast(adding ? '已加入不背，所有题库都会跳过' : '已移出不背列表');
 }
 
+function refreshFavorites(updated) {
+  if (inFavorites()) {
+    const currentId = bank[state.position]?.id;
+    bank = favoriteQuestions(favoriteCatalog, updated);
+    state.position = favoritePosition(bank, currentId, state.position);
+    if (!bank.length) view = 'favorite-list';
+    else if (view === 'review' && !currentQuestion()) view = 'wrong-list';
+    refreshPractice();
+    mapFilter = 'all'; mapRange = 'all';
+  }
+  favorites = updated;
+  render({ revealCurrent: inFavorites() });
+}
+
+function toggleFavorite(key) {
+  const added = !favorites.has(key);
+  let updated;
+  try { updated = setFavorite(localStorage, key, added); }
+  catch { toast('无法更新收藏列表，请检查浏览器存储。'); return; }
+  refreshFavorites(updated);
+  if (inFavorites()) {
+    save();
+    if (!view.endsWith('-list')) window.scrollTo(0, 0);
+  }
+  toast(added ? '已加入收藏' : '已取消收藏');
+}
+
+function favoriteList() {
+  if (!bank.length) return `<section class="card empty"><h2>暂无收藏</h2><p>在题目旁点击「收藏」，就能在这里集中练习。</p>${btn('继续顺序刷题', 'sequence', '', 'primary')}</section>`;
+  const start = practice.find(q => q.number >= state.position + 1 && !canAdvance(state, q)) ?? practice.find(q => !canAdvance(state, q));
+  const action = start ? btn(state.updatedAt ? '继续刷题' : '开始刷题', 'practice-favorite', start.number - 1, 'primary')
+    : practice.length ? btn('重刷收藏', 'ask-restart', '', 'primary') : '';
+  return `<section class="card wrong-card"><div class="wrong-heading"><h2>收藏列表 <span class="subtle">${bank.length} 题</span></h2>${action}</div>
+    <p class="subtle">按收藏顺序练习，进度独立保存。点击题目可直接作答，不背题自动跳过。</p>
+    <div class="wrong-list">${bank.map(q => {
+      const status = questionStatus(state, q.id);
+      return `<div class="wrong-row"><button class="wrong-question" data-action="practice-favorite" data-value="${q.number - 1}"><span class="wrong-row-meta"><strong>原题号 ${q.originalNumber}${q.variantNumber ? ` · 701 差异题 ${q.variantNumber}` : ''}</strong><span class="status ${status}">${statusText[status]}</span>${isExcluded(q) ? '<span class="tag">不背</span>' : ''}</span><span class="wrong-stem">${esc(q.stem)}</span></button>${btn('取消收藏', 'toggle-favorite', favoriteKey(q), 'sm', `aria-label="取消收藏第 ${q.number} 题"`)}</div>`;
+    }).join('')}</div></section>`;
+}
+
 function excludedList() {
   if (!excluded.size) return `<section class="card empty"><h2>暂无不背题</h2><p>在题目旁点击「加入不背」，所有题库都会跳过这道题。</p>${btn('继续顺序刷题', 'sequence', '', 'primary')}</section>`;
   return `<section class="card wrong-card"><div class="wrong-heading"><h2>不背列表 <span class="subtle">${excluded.size} 题</span></h2></div>
@@ -202,7 +255,20 @@ function dialog(title, body, actions, dismissible = true) {
   if (!modal.open) modal.showModal();
 }
 
-let availableBanks = [...QUESTION_BANKS], originalData;
+let availableBanks = [...QUESTION_BANKS], originalData, secondaryData;
+
+async function loadPracticeBank(target) {
+  if (target === QUESTION_BANKS[1]) return secondaryData ??= await loadQuestionBank(target);
+  originalData ??= await loadQuestionBank(QUESTION_BANKS[0]);
+  if (target !== FAVORITE_BANK) return originalData;
+  secondaryData ??= await loadQuestionBank(QUESTION_BANKS[1]);
+  favoriteCatalog ??= [...originalData.questions, ...secondaryData.questions.filter(isVariantQuestion)];
+  // 原题和 701 的题目 ID 不同，术语和参考资料共用原题库的定义。
+  return {
+    questions: favoriteQuestions(favoriteCatalog, favorites),
+    teaching: { ...originalData.teaching, questions: { ...originalData.teaching.questions, ...secondaryData.teaching.questions } },
+  };
+}
 
 function openBankEditor(editing = false) {
   const source = editing ? activeBank : null;
@@ -298,7 +364,7 @@ function groupSelector() {
 }
 
 function bankSelector() {
-  return `<label class="bank-selector" for="bank-select"><span>选择题库</span><select id="bank-select">${availableBanks.map(item => `<option value="${item.id}" ${item.id === activeBank.id ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}</select></label>`;
+  return `<label class="bank-selector" for="bank-select"><span>选择题库</span><select id="bank-select">${inFavorites() ? '<option value="favorites" selected disabled>收藏练习</option>' : ''}${availableBanks.map(item => `<option value="${item.id}" ${item.id === activeBank.id ? 'selected' : ''}>${esc(item.label)}</option>`).join('')}</select></label>`;
 }
 
 function resetSelectors() {
@@ -308,7 +374,7 @@ function resetSelectors() {
 }
 
 async function switchBank(id, index, recordsChanged = false) {
-  const definition = availableBanks.find(item => item.id === id);
+  const definition = id === FAVORITE_BANK.id ? FAVORITE_BANK : availableBanks.find(item => item.id === id);
   if (!definition || switchingBank) return;
   const groupKey = `acp-study:${id}:group`;
   if (definition.numbers && index === undefined) {
@@ -316,7 +382,8 @@ async function switchBank(id, index, recordsChanged = false) {
   }
   const target = practiceGroup(definition, index);
   // 编辑或删除已更新存储，不能再用旧分组的内存记录覆盖它。
-  if (bank.length && !recordsChanged) {
+  const initial = !teachingData;
+  if (!initial && !recordsChanged) {
     if (target.storageKey === activeBank.storageKey) return;
     if (!flushNoteSave() && !saveNotes()) { toast('笔记暂未保存，请保存成功后再切换题库。'); resetSelectors(); return; }
     if (blockedRaw === null && !stale && !save()) { toast('进度暂未保存，请保存成功后再切换题库。'); resetSelectors(); return; }
@@ -324,9 +391,7 @@ async function switchBank(id, index, recordsChanged = false) {
   switchingBank = true; app.inert = true; app.setAttribute('aria-busy', 'true');
   try {
     // 完整加载后再切换上下文，失败时保留当前题库及尚在内存中的记录。
-    const loaded = target.numbers || target === QUESTION_BANKS[0]
-      ? (originalData ??= await loadQuestionBank(QUESTION_BANKS[0]))
-      : await loadQuestionBank(target);
+    const loaded = await loadPracticeBank(target);
     // 图片加载失败会修改当前题目，避免污染缓存中的原题。
     bank = target.numbers ? groupQuestions(loaded.questions, target) : loaded.questions.map(q => ({ ...q }));
     activeBank = target;
@@ -335,17 +400,19 @@ async function switchBank(id, index, recordsChanged = false) {
     storageError = ''; blockedRaw = null; stale = false;
     noteStorageError = ''; blockedNoteRaw = null; noteSaveStatus = '已保存';
     noteEditor = null; noteDeleteConfirm = false;
-    view = 'sequence'; reviewId = ''; wrongLimit = 20; mapFilter = 'all'; mapRange = 'all';
+    view = inFavorites() && (!initial || !bank.length || view === 'favorite-list') ? 'favorite-list' : 'sequence';
+    reviewId = ''; wrongLimit = 20; mapFilter = 'all'; mapRange = 'all';
     modal.close(); load(); loadNotes(); refreshPractice();
+    if (!inFavorites()) previousBankId = activeBank.id;
     try {
-      localStorage.setItem(ACTIVE_BANK_KEY, activeBank.id);
+      if (!inFavorites()) localStorage.setItem(ACTIVE_BANK_KEY, activeBank.id);
       if (target.numbers) localStorage.setItem(groupKey, String(target.index));
     }
     catch { toast('浏览器未能记住题库选择。'); }
     document.title = `${activeBank.label} · ACP 顺序刷题`;
     render({ revealCurrent: true }); promptProgressRecovery(); window.scrollTo(0, 0);
   } catch (error) {
-    if (bank.length) { resetSelectors(); toast(`切换失败：${error.message}`); }
+    if (!initial) { resetSelectors(); toast(`切换失败：${error.message}`); }
     else app.innerHTML = `<main class="page">${bankSelector()}<section class="card empty"><h1>题库暂未加载成功</h1><p>${esc(error.message)}</p>${btn('重试加载', 'retry-bank')}<p>请运行 npm start 后访问终端显示的本地网址，也可选择另一套题库。</p></section></main>`;
   } finally { switchingBank = false; app.inert = false; app.removeAttribute('aria-busy'); }
 }
@@ -354,9 +421,16 @@ function header() {
   const stats = progressStats(state, practice);
   const inWrong = view === 'wrong-list' || view === 'review';
   const completed = stats.answered + stats.skipped;
-  return `<header class="page-header"><div><span class="page-eyebrow">每天一点，稳步掌握</span><h1>ACP 顺序刷题</h1></div><div class="header-actions">${bankSelector()}${btn('创建题库', 'open-bank', '', 'toolbar-button')}${btn(activeBank.numbers ? '重刷本组' : '重新开始', 'ask-restart', '', 'toolbar-button')}</div></header>
+  const tab = (action, label, active, count) => `<button data-action="${action}" class="tab ${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''}>${label}${count === undefined ? '' : ` <span>${count}</span>`}</button>`;
+  return `<header class="page-header"><div><span class="page-eyebrow">每天一点，稳步掌握</span><h1>ACP 顺序刷题</h1></div><div class="header-actions">${bankSelector()}${btn('创建题库', 'open-bank', '', 'toolbar-button')}${btn(inFavorites() ? '重刷收藏' : activeBank.numbers ? '重刷本组' : '重新开始', 'ask-restart', '', 'toolbar-button', !practice.length && inFavorites() ? 'disabled' : '')}</div></header>
     ${groupSelector()}
-    <nav class="tabs" aria-label="刷题模式"><button data-action="sequence" class="tab ${view === 'sequence' ? 'active' : ''}" ${view === 'sequence' ? 'aria-current="page"' : ''}>顺序刷题</button><button data-action="wrong-list" class="tab ${inWrong ? 'active' : ''}" ${inWrong ? 'aria-current="page"' : ''}>错题集 <span>${stats.wrongCount}</span></button><button data-action="excluded-list" class="tab ${view === 'excluded-list' ? 'active' : ''}" ${view === 'excluded-list' ? 'aria-current="page"' : ''}>不背列表 <span>${excluded.size}</span></button><span class="progress-summary">本轮进度 ${completed} / ${practice.length}</span></nav>
+    <nav class="tabs" aria-label="刷题模式">
+      ${tab('sequence', '顺序刷题', view === 'sequence' && !inFavorites())}
+      ${tab('wrong-list', '错题集', inWrong, stats.wrongCount)}
+      ${tab('favorite-list', '收藏列表', inFavorites() && (view === 'sequence' || view === 'favorite-list'), favorites.size)}
+      ${tab('excluded-list', '不背列表', view === 'excluded-list', excluded.size)}
+      <span class="progress-summary">${inFavorites() ? '收藏' : '本轮'}进度 ${completed} / ${practice.length}</span>
+    </nav>
     <section class="study-progress" aria-label="本轮学习进度"><div class="progress-track" role="progressbar" aria-label="已完成题目" aria-valuemin="0" aria-valuemax="${practice.length}" aria-valuenow="${completed}"><span style="width:${completed / (practice.length || 1) * 100}%"></span></div><div class="progress-stats"><span>已答 <strong>${stats.answered}</strong></span><span class="green">答对 ${stats.correct}</span><span class="red">答错 ${stats.incorrect}</span>${stats.skipped ? `<span>缺图未计分 ${stats.skipped}</span>` : ''}<span class="progress-rule">提交后锁定答案</span></div></section>
     <div id="storage-warning" class="notice warning" role="alert" ${storageError ? '' : 'hidden'}>${esc(storageError)}</div>
     <div id="note-storage-warning" class="notice warning" role="alert" ${noteStorageError ? '' : 'hidden'}><span data-note-warning-text>${esc(noteStorageError)}</span> ${btn('下载旧笔记并重建', 'recover-notes', '', 'sm', blockedNoteRaw === null ? 'hidden' : '')}</div>`;
@@ -418,8 +492,9 @@ function render({ revealCurrent = false } = {}) {
   const existing = document.querySelector('#question-map');
   const mapScroll = document.querySelector('.map-grid')?.scrollTop || 0;
   if (existing) mapOpen = existing.open;
-  app.innerHTML = `<div class="page">${header()}<div class="study-layout"><main id="main" tabindex="-1">${view === 'wrong-list' ? wrongList() : view === 'excluded-list' ? excludedList() : questionView(currentQuestion())}</main>${questionMap()}</div><footer class="page-footer">${esc(activeBank.label)} · 进度、错题与笔记按${activeBank.numbers ? '答题组' : '题库'}独立保存</footer></div>`;
-  document.querySelector('.map-grid').scrollTop = mapScroll;
+  const content = view === 'favorite-list' ? favoriteList() : view === 'wrong-list' ? wrongList() : view === 'excluded-list' ? excludedList() : questionView(currentQuestion());
+  app.innerHTML = `<div class="page">${header()}<div class="study-layout"><main id="main" tabindex="-1">${content}</main>${bank.length ? questionMap() : ''}</div><footer class="page-footer">${esc(activeBank.label)} · 进度、错题与笔记按${activeBank.numbers ? '答题组' : '题库'}独立保存</footer></div>`;
+  if (bank.length) document.querySelector('.map-grid').scrollTop = mapScroll;
   if (revealCurrent) revealMapCurrent();
   const field = document.querySelector('#note-input');
   if (field) {
@@ -459,8 +534,12 @@ function questionView(q) {
   const list = view === 'review' ? wrongQuestions() : practice;
   const previous = adjacentQuestion(list, q.number, -1), next = adjacentQuestion(list, q.number, 1);
   const hidden = isExcluded(q);
+  const key = favoriteKey(q), saved = favorites.has(key);
+  const favoriteButton = btn(`<span aria-hidden="true">${saved ? '★' : '☆'}</span> ${saved ? '取消收藏' : '收藏'}`, 'toggle-favorite', key, 'collection-button favorite-button', `aria-pressed="${saved}"`);
   let primaryAction;
-  if (show && activeBank.numbers && view === 'sequence' && !next) {
+  if (show && inFavorites() && view === 'sequence' && !next) {
+    primaryAction = actionButton('返回收藏列表', 'favorite-list', '', 'Enter', 'primary');
+  } else if (show && activeBank.numbers && view === 'sequence' && !next) {
     primaryAction = btn('再刷本组', 'ask-restart', '', 'primary');
     if (activeBank.index + 1 < activeBank.groupCount) primaryAction += btn('进入下一组', 'change-group', activeBank.index + 1);
   } else if (show) primaryAction = next ? actionButton('下一题', 'step', 1, 'Enter ArrowRight', 'primary') : btn('已到最后一题', 'step', 1, 'primary', 'disabled');
@@ -468,7 +547,8 @@ function questionView(q) {
   else primaryAction = actionButton('提交答案', 'submit', '', 'Enter', 'primary', !selected.length);
   if (hidden && !show && next) primaryAction = actionButton('下一题', 'step', 1, 'ArrowRight') + primaryAction;
   return `${view === 'review' ? `<div class="review-heading">${btn('返回错题集', 'wrong-list', '', 'text-button')}<span>错题复习 ${list.indexOf(q) + 1} / ${list.length}</span></div>` : ''}
-    <section class="card question-card"><div class="question-meta"><div class="question-labels"><span class="question-number">第 ${q.number} 题 <span class="subtle">/ ${bank.length}</span></span>${q.originalNumber ? `<span class="tag">原题号 ${q.originalNumber}</span>` : ''}<span class="tag">${q.type === 'multiple' ? '多选' : '单选'}</span><span class="status ${status}">${statusText[status]}</span><span class="note-count" data-question-note-count ${countNotes(notes, q.id) ? '' : 'hidden'}>笔记 ${countNotes(notes, q.id)}</span></div><div class="collections">${btn(state.wrong[q.id] ? '移出错题集' : '加入错题集', 'toggle-wrong', q.id, `collection-button ${state.wrong[q.id] ? 'saved' : ''}`)}${btn(hidden ? '移出不背' : '加入不背', 'toggle-excluded', originalNumber(q), `collection-button ${hidden ? 'saved' : ''}`)}</div></div>
+    ${inFavorites() && view === 'sequence' ? `<div class="review-heading">${btn('返回收藏列表', 'favorite-list', '', 'text-button')}<span>收藏练习${q.variantNumber ? ` · 701 差异题 ${q.variantNumber}` : ''}</span></div>` : ''}
+    <section class="card question-card"><div class="question-meta"><div class="question-labels"><span class="question-number">第 ${q.number} 题 <span class="subtle">/ ${bank.length}</span></span>${q.originalNumber ? `<span class="tag">原题号 ${q.originalNumber}</span>` : ''}<span class="tag">${q.type === 'multiple' ? '多选' : '单选'}</span><span class="status ${status}">${statusText[status]}</span><span class="note-count" data-question-note-count ${countNotes(notes, q.id) ? '' : 'hidden'}>笔记 ${countNotes(notes, q.id)}</span></div><div class="collections">${favoriteButton}${btn(state.wrong[q.id] ? '移出错题集' : '加入错题集', 'toggle-wrong', q.id, `collection-button ${state.wrong[q.id] ? 'saved' : ''}`)}${btn(hidden ? '移出不背' : '加入不背', 'toggle-excluded', originalNumber(q), `collection-button ${hidden ? 'saved' : ''}`)}</div></div>
     <h2 class="question-stem">${esc(q.stem)}</h2>
     ${q.image && !q.missingImage ? `<figure class="question-image"><a href=".${esc(q.image)}" target="_blank" rel="noopener noreferrer" aria-label="查看第 ${q.number} 题原图（新窗口打开）"><img src=".${esc(q.image)}" data-question-image="${esc(q.id)}" alt="第 ${q.number} 题的原题图片" decoding="async"></a><figcaption>点击图片查看原图，可放大阅读代码</figcaption></figure>` : ''}
     ${q.missingImage ? `<p class="notice warning">${record ? '原图未能加载，请刷新页面后重试。' : '这道题的原图未能加载，暂不计分。请刷新重试，或确认缺图后查看讲解并继续。'}</p>` : ''}
@@ -642,8 +722,20 @@ document.addEventListener('click', event => {
     case 'cancel': modal.close(); break;
     case 'restart': restart(); break;
     case 'ask-restart': dialog('重新开始练习？', `<p>将重新开始「${esc(activeBank.label)}」${activeBank.numbers ? `第 ${activeBank.index + 1} 组（仅本组）` : ''}，清空本轮答案和作答状态，保留错题集、不背列表和笔记。其他题库不受影响。</p>`, `${btn('取消', 'cancel')}${btn('重新开始', 'restart', '', 'primary')}`); break;
-    case 'sequence': resumePractice(); view = 'sequence'; render({ revealCurrent: true }); window.scrollTo(0, 0); break;
+    case 'sequence':
+      if (inFavorites()) { void switchBank(availableBanks.find(item => item.id === previousBankId)?.id ?? QUESTION_BANKS[0].id); break; }
+      resumePractice(); view = 'sequence'; render({ revealCurrent: true }); window.scrollTo(0, 0); break;
+    case 'toggle-favorite': toggleFavorite(value); break;
+    case 'practice-favorite': {
+      const position = Number(value);
+      if (!jumpToQuestion(state, position, bank.length)) break;
+      view = 'sequence'; inspecting = isExcluded(bank[position]); showMapQuestion(bank[position]);
+      save(); renderQuestionNavigation(false); break;
+    }
     case 'toggle-excluded': toggleExcluded(Number(value)); break;
+    case 'favorite-list':
+      if (!inFavorites()) { void switchBank(FAVORITE_BANK.id); break; }
+      view = action; render({ revealCurrent: true }); window.scrollTo(0, 0); break;
     case 'excluded-list':
     case 'wrong-list': view = action; render({ revealCurrent: true }); window.scrollTo(0, 0); break;
     case 'more-wrong': wrongLimit += 20; render(); break;
@@ -810,7 +902,14 @@ document.addEventListener('input', event => {
 });
 
 document.addEventListener('focusout', event => { if (event.target.matches('#note-input')) flushNoteSave(); });
-window.addEventListener('pagehide', flushNoteSave);
+window.addEventListener('pagehide', () => {
+  flushNoteSave();
+  // 只在当前标签页恢复收藏视图，不覆盖常规题库的选择。
+  try {
+    if (inFavorites()) sessionStorage.setItem(FAVORITES_KEY, JSON.stringify({ previousBankId, view }));
+    else sessionStorage.removeItem(FAVORITES_KEY);
+  } catch { /* 仍可通过收藏列表恢复本地进度。 */ }
+});
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushNoteSave(); });
 
 document.addEventListener('toggle', event => {
@@ -821,7 +920,12 @@ document.addEventListener('toggle', event => {
 }, true);
 
 window.addEventListener('storage', event => {
-  if (event.key === EXCLUDED_KEY && bank.length) {
+  if (event.key === FAVORITES_KEY && teachingData) {
+    try { refreshFavorites(loadFavorites(localStorage)); }
+    catch { toast('其他页面的收藏列表未能读取。'); }
+    return;
+  }
+  if (event.key === EXCLUDED_KEY && teachingData) {
     try { excluded = loadExcluded(localStorage); }
     catch { toast('其他页面的不背列表未能读取。'); return; }
     refreshPractice(); render(); return;
@@ -831,7 +935,7 @@ window.addEventListener('storage', event => {
   if (event.key === CUSTOM_BANKS_KEY || groupEvent) {
     try { availableBanks = [...QUESTION_BANKS, ...customBanks(localStorage)]; }
     catch { toast('自定义题库暂时无法读取。'); return; }
-    const current = availableBanks.find(item => item.id === activeBank.id);
+    const current = inFavorites() ? FAVORITE_BANK : availableBanks.find(item => item.id === activeBank.id);
     if (!current || current.label !== activeBank.label || current.groupSize !== activeBank.groupSize ||
         current.numbers?.join() !== activeBank.numbers?.join()) {
       stale = true;
@@ -848,7 +952,7 @@ window.addEventListener('storage', event => {
   if (event.key === activeBank.notesKey) {
     if (!event.newValue || blockedNoteRaw !== null) return;
     try {
-      notes = mergeNotesStores(notes, restoreNotesStore(JSON.parse(event.newValue), bank));
+      notes = mergeNotesStores(notes, restoreNotesStore(JSON.parse(event.newValue), recordQuestions()));
       if (JSON.stringify(notes) !== event.newValue) saveNotes();
       if (document.activeElement?.matches('#note-input')) updateNoteBadges(currentQuestion());
       else render();
@@ -864,5 +968,15 @@ try { excluded = loadExcluded(localStorage); }
 catch { toast('不背列表暂时无法读取，原记录已保留。'); }
 try { availableBanks.push(...customBanks(localStorage)); }
 catch { toast('自定义题库暂时无法读取，原记录已保留。'); }
-try { activeBank = selectedBank(localStorage, availableBanks); } catch { /* 存储被禁用时仍可打开默认题库。 */ }
+try { favorites = loadFavorites(localStorage); }
+catch { toast('收藏列表暂时无法读取，原记录已保留。'); }
+try {
+  activeBank = selectedBank(localStorage, availableBanks);
+  const session = JSON.parse(sessionStorage.getItem(FAVORITES_KEY));
+  if (session?.previousBankId) {
+    previousBankId = session.previousBankId;
+    activeBank = FAVORITE_BANK;
+    if (session.view !== 'sequence') view = 'favorite-list';
+  }
+} catch { /* 存储被禁用时仍可打开默认题库。 */ }
 await switchBank(activeBank.id);

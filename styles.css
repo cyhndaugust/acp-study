@@ -321,7 +321,10 @@ dialog p.subtle { font-size: .875rem; }
 .button.danger { color: var(--red); border-color: #dbb4ae; }
 .button.danger:hover { background: #fff1ee; }
 
-.collections { display: flex; gap: 8px; }
+.collections { display: flex; flex-wrap: wrap; gap: 8px; }
+.favorite-button[aria-pressed="true"] { color: #835208; border-color: #d9b66c; background: #fff8e6; }
+.favorite-button span { font-size: 1rem; line-height: 1; }
+.study-layout > main:only-child { grid-column: 1 / -1; }
 .excluded-content { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .excluded-content strong { display: block; margin-bottom: 6px; font-size: .8125rem; color: var(--muted); }
 .map-number.excluded { background: #e2e4e7; border-color: #d2d5da; color: #646973; }
@@ -329,7 +332,8 @@ dialog p.subtle { font-size: .875rem; }
 .map-number.excluded i { color: inherit; background: transparent; }
 .map-number.excluded:hover { border-color: #858b94; }
 @media (max-width: 540px) {
-  .tabs { flex-wrap: wrap; gap: 0 14px; }
-  .progress-summary { padding: 5px 0; }
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 4px; }
+  .tab { font-size: .8125rem; }
+  .progress-summary { grid-column: 1 / -1; padding: 5px 0; }
   .tab span { margin-left: 1px; }
 }
